@@ -5,6 +5,7 @@
 import os
 import shutil
 import sys
+import tempfile
 import zipfile
 
 # ROOT 从脚本自身位置推 —— 写死的话发布副本里带本机路径，
@@ -12,12 +13,9 @@ import zipfile
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INST = os.path.join(ROOT, "installer")
 OLD = os.path.join(INST, "payload.zip")
-TMP = r"E:\DaShaoHuo\cache\tmp\payload_unz"
+# 解包目录交给系统临时目录 API：写死本机路径的话，换一台机器就跑不了。
+TMP = tempfile.mkdtemp(prefix="payload_unz_")
 NEW = os.path.join(INST, "payload.zip")
-
-if os.path.isdir(TMP):
-    shutil.rmtree(TMP)
-os.makedirs(TMP, exist_ok=True)
 
 BACKSLASH = chr(92)
 FORWARD = "/"
@@ -55,3 +53,6 @@ print(f"新 payload.zip: {count} 个条目, {size_mb:.2f} MB")
 print("样例:", names[:4])
 bad = [n for n in names if BACKSLASH in n]
 print("仍含反斜杠的条目:", len(bad))
+
+# mkdtemp 建出来的目录系统不会自己收，脚本退出前删掉。
+shutil.rmtree(TMP, ignore_errors=True)

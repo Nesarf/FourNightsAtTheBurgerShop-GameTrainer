@@ -24,7 +24,13 @@
 # ============================================================================
 set -u
 
-GAME="${GAME_DIR:-D:/Four Nights at the Burger Shop ～ハンバーガー食べながら食べられるミニゲーム～}"
+GAME="${GAME_DIR:-}"
+# 游戏目录不写死在脚本里：先看 GAME_DIR，再读 tools/gamepath.txt
+# （那个文件不进版本库，本机路径只住在它里面）。两处都没有就说清楚要什么。
+if [ -z "$GAME" ] && [ -f "$(dirname "$0")/gamepath.txt" ]; then
+  GAME="$(tr -d '\r\n' < "$(dirname "$0")/gamepath.txt")"
+fi
+[ -n "$GAME" ] || { echo "请设置 GAME_DIR，或在 tools/gamepath.txt 里写一行游戏目录"; exit 1; }
 CMD="$GAME/BepInEx/l2d_dump/cmd"
 TAB="${1:-}"
 NAME="${2:-tab$TAB}"
