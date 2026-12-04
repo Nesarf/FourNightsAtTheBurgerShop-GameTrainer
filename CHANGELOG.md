@@ -13,7 +13,7 @@ the `#N` after an entry is its number in that file.
 
 ## v1.0.325
 
-**The signing subject is now `S.M.Y.T.`, without the `Code Signing` suffix.**
+**The signing subject is now `S.M.Y.T. External Communications Sub-Committee`.**
 
 ### The publisher name
 
