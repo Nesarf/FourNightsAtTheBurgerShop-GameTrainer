@@ -74,7 +74,7 @@ jobs:
 
           $want = @(
             (Join-Path 'dist' $plug),
-            'dist/数值修改器.exe',
+            'dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe',
             'dist/汉堡店修改器-安装程序.exe',
             '使用说明.md'
           )
@@ -86,7 +86,7 @@ jobs:
             exit 1
           }
           # Every exe/dll must be a valid PE (starts with MZ)
-          foreach ($p in @((Join-Path 'dist' $plug), 'dist/数值修改器.exe', 'dist/汉堡店修改器-安装程序.exe')) {
+          foreach ($p in @((Join-Path 'dist' $plug), 'dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe', 'dist/汉堡店修改器-安装程序.exe')) {
             $b = [IO.File]::ReadAllBytes($p)
             if ($b[0] -ne 0x4D -or $b[1] -ne 0x5A) { Write-Host "::error::$p is not a valid PE"; exit 1 }
             $kb = [math]::Round($b.Length / 1KB)
@@ -126,7 +126,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path out | Out-Null
           # Rename the installer and trainer to ASCII (release assets must be ASCII)
           Copy-Item 'dist/汉堡店修改器-安装程序.exe' "out/18-9L-6_ED-7-45-45_C-LS-Installer.exe"
-          Copy-Item 'dist/数值修改器.exe'            "out/18-9L-6_ED-7-45-45_C-LS-Trainer.exe"
+          Copy-Item 'dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe' "out/18-9L-6_ED-7-45-45_C-LS-Trainer.exe"
           $plug = '2' + [char]0x00D7 + '9+9L+6[ED]+7+2' + [char]0x00D7 + '45' + [char]0x2192 + '1[C]+LS.dll'
           Copy-Item -LiteralPath (Join-Path 'dist' $plug) "out/18-9L-6_ED-7-45-45_C-LS.dll"
           Copy-Item '使用说明.md'               'out/Manual-zh-CN.md'
