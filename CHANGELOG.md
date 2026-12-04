@@ -11,6 +11,30 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.107
+
+**The installer now carries a song.**
+
+### `RaveForever.ogg` ships with it
+
+The installer drops this file into the game root: 34.4 MB, Ogg Vorbis. It ships **as-is**: the game does not load it, the trainer does not play it, it is simply there after installation.
+
+That takes the installer from 1.2 MB to 35.6 MB — a one-time download cost instead of handing people a second file.
+
+### It stays out of the repository
+
+`installer/assets/` is listed in `.gitignore`. Ogg is already compressed, so git has nothing to squeeze, and one commit would pin 34 MB into history forever for something the build can live without. The packer uses it when present and prints a warning when absent, then builds normally.
+
+### Uninstall
+
+`RaveForever.ogg` has its hash in the install manifest, so uninstalling removes it — the installer really did put it there. Your own edited config file is still kept.
+
+### Regression
+
+Install 32 files / set `TargetHp` then reinstall still 666 / uninstall keeps the config and removes the song. All three artifacts at v1.0.107.0, signatures Valid.
+
+---
+
 ## v1.0.106
 
 **One label change and two fixes on the English side.**

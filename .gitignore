@@ -35,6 +35,10 @@ _*.py
 # Installer build intermediate (produced by installer/make_payload.ps1; worthless once embedded in the exe)
 installer/payload.zip
 
+# 随包附带的大文件（曲子等）：打包时读它，但不进仓库。
+# ogg 已经是压缩格式，git 没法再压，一旦提交就永久留 34 MB 在历史里。
+installer/assets/
+
 # static-check orphan list (rewritten on every run, never committed)
 _orphan.txt
 /_tmp/orphan.txt

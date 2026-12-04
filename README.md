@@ -462,9 +462,9 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 v1.0.104 的值是：
 
 ```
-9617db60e188d82d2da9c66c10e37ef12e2494cd085f1b0925aa8de30b96dfec  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-86443b35cd779f4de8891141b610c4e6fd22f28150c774626e5a159caf6de301  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-3e560ae2bc10831b1115b2bdf870a8e8043020d61e61ad182afa62457b3d1b93  18-9L-6_ED-7-45-45_C-LS.dll
+9c47feda87025b6d6102dc2b1c8adeda7795b0cd5440fa8d2b5f77bcdd3bf3e4  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+b783427a69abf5bfdb45c3f08bf0380a1c4ac888b5e1104cc2749880b464eaec  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+86b072270f099aaee38f51a9fb422cfede2b339309b11fbaca14c8812e861b20  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **校验和对不上就别运行**，那说明文件在中途被改过。
