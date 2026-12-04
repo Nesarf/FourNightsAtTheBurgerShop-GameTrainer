@@ -11,6 +11,32 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.113
+
+**The dll and trainer the installer puts in the game folder are now signed.**
+
+### The problem
+
+`payload.zip` was built before signing, so the dll and trainer inside the installer were the unsigned bytes. After a user installed, the two files in the game folder carried no signature — signing only covered the installer itself.
+
+The consequence: a signature proved "the exe you downloaded came from S.M.Y.T.", and could not prove "the dll installed into the game came from S.M.Y.T.".
+
+### The fix
+
+The build order changed:
+
+1. Build the plugin dll and the trainer
+2. Sign those two artifacts
+3. Build the payload from the signed artifacts
+4. Build the installer, embedding that payload
+5. Sign the installer
+
+The packing script did not change; the order of execution did. It used to be "build, pack, build installer, sign" — signing came after packing. Now it is "build, sign, pack, build installer, sign", so the installer carries bytes that were already signed.
+
+### Version
+
+All three artifacts at 1.0.113.0, signatures Valid. The dll and trainer that land in the game folder are signed too.
+
 ## v1.0.112
 
 **The trainer no longer drags an `.exe.config` along.**

@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.112</Version>
+    <Version>1.0.113</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
     <!-- exe 自己的图标。美术资源统一放在 installer/ 下，这边用相对路径引，
          不另存一份副本 —— 两个 exe 必须长得一样。 -->
