@@ -91,8 +91,8 @@ CODE=(
   tools/static-check.py
   tools/sync.sh
   dist/2×9+9L+6[ED]+7+2×45→1[C]+LS.dll
-  dist/数值修改器.exe
-  dist/数值修改器.exe.config
+  dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+  dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe.config
   dist/汉堡店修改器-安装程序.exe
   dist/汉堡店修改器-安装程序.exe.config
   dist/卸载还原.ps1

@@ -1,16 +1,16 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net472</TargetFramework>
-    <AssemblyName>数值修改器</AssemblyName>
+    <AssemblyName>18-9L-6_ED-7-45-45_C-LS-Trainer</AssemblyName>
     <RootNamespace>BurgerShopTrainer</RootNamespace>
     <LangVersion>7.3</LangVersion>
     <OutputPath>..\dist\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.108</Version>
+    <Version>1.0.109</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -20,6 +20,8 @@
     <Compile Include="BurgerShopTrainer.cs" />
     <!-- 与安装程序共用的界面语言表 -->
     <Compile Include="..\shared\Locale.cs" Link="Locale.cs" />
+    <Compile Include="..\shared\GameCheck.cs" Link="GameCheck.cs" />
+    <Compile Include="..\shared\CheckForm.cs" Link="CheckForm.cs" />
   </ItemGroup>
 
 </Project>

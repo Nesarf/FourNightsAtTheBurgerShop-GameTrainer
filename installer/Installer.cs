@@ -11,6 +11,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Windows.Forms;
 using Txt = BurgerShopLocale.Txt;
+using BurgerShopLocale;
 
 namespace BurgerShopInstaller
 {
@@ -18,7 +19,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.108";
+        internal const string Version = "1.0.109";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -75,7 +76,7 @@ namespace BurgerShopInstaller
                         }
                         int n = Installer.Install(root, s => Console.WriteLine("  " + s.Percent + "%  " + s.Text));
                         Console.WriteLine(Txt.T("安装完成，{0} 个文件：{1}", n, root));
-                        Console.WriteLine(Txt.T("游戏里按 F9 打开数值面板；也可运行「数值修改器.exe」预先设置。"));
+                        Console.WriteLine(Txt.T("游戏里按 F9 打开数值面板；也可运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」预先设置。"));
                     }
                 }
                 catch (Exception e)
@@ -83,6 +84,25 @@ namespace BurgerShopInstaller
                     Console.Error.WriteLine(Txt.T("{0}失败：{1}", uninstall ? Txt.T("卸载") : Txt.T("安装"), e.Message));
                     Environment.ExitCode = 1;
                 }
+                return;
+            }
+
+            // 只检查不安装（给脚本 / 排查用）：
+            //   汉堡店修改器-安装程序.exe --check [游戏目录]
+            // 退出码：0 = 没有挡住安装的项，1 = 有；2 = 目录都不对。
+            if (args.Length >= 1 && args[0] == "--check")
+            {
+                ConsoleHelper.Attach();
+                string root = args.Length >= 2 ? args[1] : Installer.LocateGame();
+                if (root == null)
+                {
+                    Console.Error.WriteLine(Txt.T("找不到游戏目录，请显式传入。"));
+                    Environment.ExitCode = 2;
+                    return;
+                }
+                CheckReport report = GameCheck.Run(root, null);
+                Console.WriteLine(GameCheck.Render(report));
+                Environment.ExitCode = report.HasBlocker ? 1 : 0;
                 return;
             }
 
@@ -445,22 +465,39 @@ namespace BurgerShopInstaller
             return false;
         }
 
-        // v1.0.107 把曲子放进过游戏目录，从 v1.0.108 起改成「只在安装时播放、不落地」。
-        // 载荷里不再有它，而旧清单会被新清单覆盖 —— 光靠卸载已经清不掉那个 34 MB 的遗留。
-        // 这里按哈希认一下再删：只有我们自己发出去的那一份会被删，同名但内容不同的文件不动。
-        private static void RemoveRetiredSong(string root, Action<Step> report)
+        /// <summary>
+        /// 清掉历代版本放进游戏目录、这一版不再使用的文件。
+        ///
+        /// 【为什么按文件名而不是哈希】
+        /// 这里认的都是只有我们发布过的名字，用户不会自己造一个同名文件放在游戏根目录。
+        /// 上一版试过按哈希认，结果那段清理一次都没触发过（原因没查出来），
+        /// 与其留一段看着在做事、实际不动的代码，不如用能验证的办法。
+        ///
+        /// 【为什么必须在解包之前】
+        /// 否则新文件已经落盘，中途失败会留下新旧两份。
+        /// </summary>
+        private static void CleanupPreviousNames(string root, Action<Step> report)
         {
-            const string name = "RaveForever.ogg";
-            const string shipped = "109c1843210ccb3b92f46d8b2704ab4437bb459b874271bea2c2103f4699529f";
-            try
+            // 修改器改名：v1.0.108 起用 ASCII 名，与 Release 资产一致。
+            // v1.0.107 曾把一首 34 MB 的曲子放进游戏目录，这一版改成只在安装时播放。
+            string[] retired =
             {
-                string p = Path.Combine(root, name);
-                if (!File.Exists(p)) return;
-                if (!string.Equals(Sha256(p), shipped, StringComparison.OrdinalIgnoreCase)) return;
-                File.Delete(p);
-                report?.Invoke(new Step { Text = Txt.T("清掉上一版放进来的 {0}", name), Percent = 1 });
+                "数值修改器.exe",
+                "数值修改器.exe.config",
+                "RaveForever.ogg"
+            };
+
+            foreach (string name in retired)
+            {
+                try
+                {
+                    string p = Path.Combine(root, name);
+                    if (!File.Exists(p)) continue;
+                    File.Delete(p);
+                    report?.Invoke(new Step { Text = Txt.T("清掉上一版留下的 {0}", name), Percent = 1 });
+                }
+                catch { }
             }
-            catch { }
         }
 
         internal static int Install(string root, Action<Step> report)
@@ -468,7 +505,7 @@ namespace BurgerShopInstaller
             // 【先清理旧版】**必须在解包之前** —— 否则装完才清，
             // 中途失败会留下两个插件同时在场的状态。
             CleanupLegacyPlugins(root, report);
-            RemoveRetiredSong(root, report);
+            CleanupPreviousNames(root, report);
 
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream raw = asm.GetManifestResourceStream(Program.PayloadResource))
@@ -749,6 +786,10 @@ namespace BurgerShopInstaller
         private readonly Button _install = new Button();
         private readonly Button _uninstall = new Button();
         private readonly Button _browse = new Button();
+        private readonly Button _check = new Button();
+
+        /// <summary>最近一次验证通过的是哪个目录。换了目录就要重新验证。</summary>
+        private string _verifiedRoot;
         private readonly Label _status = new Label();
         private readonly ProgressBar _bar = new ProgressBar();
         private readonly CheckBox _launch = new CheckBox();
@@ -900,30 +941,45 @@ namespace BurgerShopInstaller
             _log.Font = new Font("Consolas", 8.5f);
             Controls.Add(_log);
 
-            _launch.Text = Txt.T("  装完启动游戏");
-            _launch.Location = new Point(22, 434);
-            _launch.Size = new Size(200, 24);
-            _launch.ForeColor = Ink;
-            Controls.Add(_launch);
+            // 底部一排按钮。验证通过之前「安装」是灰的 —— 缺游戏本体或
+            // BepInEx 装了一半的时候硬装进去，插件也不会被加载。
+            _check.Text = Txt.T("验证游戏完整性");
+            _check.Location = new Point(22, 430);
+            _check.Size = new Size(130, 36);
+            _check.FlatStyle = FlatStyle.Flat;
+            _check.BackColor = Color.FromArgb(58, 96, 160);
+            _check.ForeColor = Color.White;
+            _check.Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold);
+            _check.Click += (s, e) => DoCheck();
+            Controls.Add(_check);
 
             _install.Text = Txt.T("安装");
-            _install.Location = new Point(300, 430);
-            _install.Size = new Size(140, 36);
+            _install.Location = new Point(162, 430);
+            _install.Size = new Size(130, 36);
             _install.FlatStyle = FlatStyle.Flat;
             _install.BackColor = Accent;
             _install.ForeColor = Color.White;
             _install.Font = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold);
+            _install.Enabled = false;
             _install.Click += (s, e) => DoInstall();
             Controls.Add(_install);
 
             _uninstall.Text = Txt.T("卸载还原");
-            _uninstall.Location = new Point(450, 430);
-            _uninstall.Size = new Size(146, 36);
+            _uninstall.Location = new Point(302, 430);
+            _uninstall.Size = new Size(130, 36);
             _uninstall.FlatStyle = FlatStyle.Flat;
             _uninstall.BackColor = Color.FromArgb(235, 235, 242);
             _uninstall.ForeColor = Ink;
             _uninstall.Click += (s, e) => DoUninstall();
             Controls.Add(_uninstall);
+
+            _launch.Text = Txt.T("装完启动游戏");
+            _launch.Location = new Point(442, 430);
+            _launch.Size = new Size(154, 36);
+            _launch.FlatStyle = FlatStyle.Flat;
+            _launch.BackColor = Color.FromArgb(235, 235, 242);
+            _launch.ForeColor = Ink;
+            Controls.Add(_launch);
         }
 
         private void Detect()
@@ -985,6 +1041,57 @@ namespace BurgerShopInstaller
             return true;
         }
 
+        /// <summary>
+        /// 打开验证窗口。窗口自己会跑完检查并把报告带回来；
+        /// 这里只负责根据结果决定「安装」按钮能不能点，以及把结论写进日志。
+        /// </summary>
+        private void DoCheck()
+        {
+            string root = _path.Text.Trim();
+            if (!Directory.Exists(root))
+            {
+                Fail(Txt.T("目录不存在：{0}", root));
+                return;
+            }
+
+            _verifiedRoot = null;
+            _install.Enabled = false;
+
+            using (CheckForm dlg = new CheckForm(root))
+            {
+                dlg.ShowDialog(this);
+                if (dlg.Report == null) return;
+
+                Log("");
+                Log(Txt.T("== 验证结果 =="));
+                foreach (BurgerShopLocale.CheckItem it in dlg.Report.Items)
+                    Log("  " + it.Title + "　" + it.Detail);
+                Log("  " + dlg.Report.Verdict);
+
+                if (dlg.Passed)
+                {
+                    _verifiedRoot = root;
+                    _status.Text = Txt.T("验证通过，可以安装。");
+                    _status.ForeColor = Color.FromArgb(60, 130, 90);
+                    if (dlg.Report.HasWarn)
+                        MessageBox.Show(this,
+                            Txt.T("有几点提醒，不影响安装。\n\n详细内容在验证窗口里。"),
+                            Txt.T("验证通过（有提醒）"),
+                            MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                else
+                {
+                    _status.Text = Txt.T("验证没通过：先修好缺的东西。");
+                    _status.ForeColor = Color.FromArgb(205, 70, 60);
+                    MessageBox.Show(this,
+                        Txt.T("这份游戏还不完整，修好之后才能装修改器。\n\n验证窗口里写着缺什么、去哪里补。"),
+                        Txt.T("验证没通过"),
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+            }
+            RefreshButtons();
+        }
+
         private void Fail(string msg)
         {
             _status.Text = msg;
@@ -1014,7 +1121,12 @@ namespace BurgerShopInstaller
         private void SetBusy(bool busy)
         {
             _busy = busy;
-            _install.Enabled = !busy;
+            // 忙的时候全灰；闲下来之后「安装」还要看验证过没有 ——
+            // 否则装完一次、目录没变，也会把验证门绕过去。
+            string root = _path.Text.Trim();
+            bool verified = string.Equals(_verifiedRoot, root, StringComparison.OrdinalIgnoreCase);
+            _install.Enabled = !busy && verified;
+            _check.Enabled = !busy;
             _browse.Enabled = !busy;
             _path.Enabled = !busy;
             _uninstall.Enabled = !busy && Installer.ReadManifest(_path.Text.Trim()).Count > 0;
@@ -1024,6 +1136,18 @@ namespace BurgerShopInstaller
         {
             if (!ValidateSelection()) return;
             string root = _path.Text.Trim();
+
+            // 验证门：没验过（或验的是别的目录）就不往下走。
+            // 用户的要求是「验过才能手动执行安装」，所以这里是硬拦 ——
+            // 但验证本身只看「游戏完不完整」，有害注入的嫌疑不在这里挡。
+            if (!string.Equals(_verifiedRoot, root, StringComparison.OrdinalIgnoreCase))
+            {
+                MessageBox.Show(this,
+                    Txt.T("先点「验证游戏完整性」跑一遍。\n\n游戏本体或 BepInEx 缺东西的时候装进去，插件也不会被加载。"),
+                    Txt.T("还没验证"),
+                    MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
 
             if (Installer.ReadManifest(root).Count > 0)
             {
@@ -1064,7 +1188,7 @@ namespace BurgerShopInstaller
                 Log("");
                 Log(Txt.T("(自然) 安装完成。"));
                 Log(Txt.T("  · 游戏里按 F9 打开数值面板"));
-                Log(Txt.T("  · 也可以运行「数值修改器.exe」在进游戏前改"));
+                Log(Txt.T("  · 也可以运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」在进游戏前改"));
                 Log(Txt.T("  · 想还原就点「卸载还原」或运行「卸载还原.ps1」"));
                 _status.Text = Txt.T("安装完成。");
                 _status.ForeColor = Color.FromArgb(60, 130, 90);

@@ -11,6 +11,42 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.109
+
+**Verify the game before installing anything.**
+
+### Game integrity check
+
+The installer now has a "Verify game integrity" button. It opens a window with a progress bar and a scrolling log, and it starts checking right away, five things:
+
+**The game body** (are the three required files there, is `Assembly-CSharp.dll` one of the builds we verified), **the DLC** (the `four nights at the burger shop dlc` file in the root, does it start with UnityFS), **fixed parts** (BepInEx's injection trio plus core), **custom parts** (which plugins under `BepInEx/plugins` are ours and which are yours), and **the injection surface** (`BepInEx/patchers` and plugins whose names look suspicious).
+
+### What blocks, what only warns
+
+Exactly one thing blocks: **the game body is missing files**, or **BepInEx is only half installed**. In either case the plugin will not load after installing, and saying so up front beats letting someone wonder why nothing happened. When fixed parts are missing, the window prints the BepInEx 5.4.23.5 download link.
+
+Nothing else blocks: **a missing DLC** (the trainer changes values in the game body and never reads the DLC, so it works either way), **plugins you installed yourself** (your call), **suspected malicious injection** (a warning is all we can honestly give; the judgement stays with you).
+
+Until verification passes, "Install" stays greyed out.
+
+### The trainer can check too
+
+Its bottom row gained a "Check game integrity" button sharing the same logic as the installer, so the two can never hand you contradictory answers. It only reads; it changes nothing, whenever you press it.
+
+### Renamed
+
+The trainer installed into the game folder is now `18-9L-6_ED-7-45-45_C-LS-Trainer.exe`, matching the release asset name. The old `数值修改器.exe` and the `RaveForever.ogg` left by v1.0.107 are removed during installation.
+
+### Command line
+
+`汉堡店修改器-安装程序.exe --check [game folder]` verifies without installing; exit code 0 means nothing blocks.
+
+### Regression
+
+Real folder passes all five; a clean folder (no DLC, no BepInEx) is judged installable; a half-installed BepInEx is blocked with the download link; a suspicious plugin only warns; upgrading an old folder removes the old trainer and old song. All three artifacts at v1.0.109.0, signatures Valid.
+
+---
+
 ## v1.0.108
 
 **The song now plays during installation instead of landing in the game folder.**

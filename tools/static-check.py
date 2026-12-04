@@ -258,7 +258,7 @@ else:
         # the README uses the release asset name (ASCII); map it to the original name in dist
         _cand = {
             "18-9L-6_ED-7-45-45_C-LS-Installer.exe": '汉堡店修改器-安装程序.exe',
-            "18-9L-6_ED-7-45-45_C-LS-Trainer.exe": '数值修改器.exe',
+            "18-9L-6_ED-7-45-45_C-LS-Trainer.exe": '18-9L-6_ED-7-45-45_C-LS-Trainer.exe',
             # the README checksum names the RELEASE ASSET (ASCII); the actual file in dist
             # carries the ASSEMBLY NAME (with the multiplication signs and brackets).
             # They differ on purpose: the asset name has to be uploadable, the assembly name
@@ -319,7 +319,7 @@ else:
     # A coarse check, hence a warning.
     _want = _now.encode('utf-16-le')
     _miss = []
-    for _n in ('2×9+9L+6[ED]+7+2×45→1[C]+LS.dll', '数值修改器.exe', '汉堡店修改器-安装程序.exe'):
+    for _n in ('2×9+9L+6[ED]+7+2×45→1[C]+LS.dll', '18-9L-6_ED-7-45-45_C-LS-Trainer.exe', '汉堡店修改器-安装程序.exe'):
         _f = ROOT / 'dist' / _n
         if not _f.exists():
             _miss.append(f'{_n} (missing from dist)')

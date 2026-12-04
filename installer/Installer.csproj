@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.108</Version>
+    <Version>1.0.109</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier - Installer</Product>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -19,6 +19,7 @@
 
   <ItemGroup>
     <Compile Include="Installer.cs" />
+    <Compile Include="..\shared\CheckForm.cs" Link="CheckForm.cs" />
   </ItemGroup>
 
   <ItemGroup>
@@ -34,6 +35,7 @@
   <ItemGroup>
     <!-- 与外部修改器共用的界面语言表（一份字典，两个 exe 都编进去） -->
     <Compile Include="..\shared\Locale.cs" Link="Locale.cs" />
+    <Compile Include="..\shared\GameCheck.cs" Link="GameCheck.cs" />
   </ItemGroup>
 
   <ItemGroup>

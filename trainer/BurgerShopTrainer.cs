@@ -465,8 +465,7 @@ namespace BurgerShopTrainer
             open.Size = S(120, 34);
             open.Click += (s, e) => Process.Start("explorer.exe", "\"" + _root + "\"");
 
-            Button reset = MakeButton(Txt.T("恢复默认"), 408, 560, Color.FromArgb(235, 235, 242), Ink);
-            reset.Size = S(120, 34);
+            Button reset = MakeButton(Txt.T("恢复默认"), 408, 560, Color.FromArgb(235, 235, 242), Ink);            reset.Size = S(120, 34);
             reset.Click += (s, e) =>
             {
                 int done = 0, skipped = 0;
@@ -498,10 +497,20 @@ namespace BurgerShopTrainer
                     _statusLabel.Text = Txt.T("已恢复 {0} 项默认值（本界面之外的 {1} 项未动）", done, skipped);
             };
 
+            // 第五个按钮单独占一行：前面四个已经把 560 宽排满了。
+            // 它只读游戏目录、不改任何东西，所以随便什么时候点都安全。
+            Button check = MakeButton(Txt.T("检查游戏完整性"), 16, 600, Color.FromArgb(58, 96, 160), Color.White);
+            check.Size = S(506, 32);
+            check.Click += (s, e) =>
+            {
+                using (BurgerShopLocale.CheckForm dlg = new BurgerShopLocale.CheckForm(_root))
+                    dlg.ShowDialog(this);
+            };
+
             // 【这一行曾经漏掉】四个按钮都创建好、绑了事件，却从没挂到窗口上 ——
             // 于是外部编辑器打开后只有一片滑块，保存键根本点不到。
             // 这条是 v1.0.94 排查英文界面时发现的：窗口底部一片空白，控件枚举里没有按钮。
-            Controls.AddRange(new Control[] { save, launch, open, reset });
+            Controls.AddRange(new Control[] { save, launch, open, reset, check });
         }
 
         // 默认值优先取 cfg 注释里那一行；取不到（老配置、手写配置）才退回硬编码。

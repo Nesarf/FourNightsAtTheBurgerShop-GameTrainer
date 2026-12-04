@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
@@ -155,7 +155,7 @@ namespace BurgerShopLocale
             var m = new Dictionary<string, string>(256, StringComparer.Ordinal);
             // 译文按文件分组，key 与调用点一字不差。
 
-            m["  · 也可以运行「数值修改器.exe」在进游戏前改"] = "  - or run the Trainer exe to change values before launching";
+            m["  · 也可以运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」在进游戏前改"] = "  - or run the Trainer exe to change values before launching";
             m["  · 想还原就点「卸载还原」或运行「卸载还原.ps1」"] = "  - to restore, click Uninstall or run the restore script";
             m["  · 游戏里按 F9 打开数值面板"] = "  - press F9 in game to open the trainer panel";
             m["  装完启动游戏"] = "  Launch after install";
@@ -243,7 +243,7 @@ namespace BurgerShopLocale
             m["游戏版本："] = "Game version:";
             m["游戏目录"] = "Game folder";
             m["游戏速度"] = "Game speed";
-            m["游戏里按 F9 打开数值面板；也可运行「数值修改器.exe」预先设置。"] = "Press F9 in game to open the trainer panel, or run the Trainer exe beforehand to set values.";
+            m["游戏里按 F9 打开数值面板；也可运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」预先设置。"] = "Press F9 in game to open the trainer panel, or run the Trainer exe beforehand to set values.";
             m["玩家（你）"] = "Player (you)";
             m["目录不存在。"] = "Folder not found.";
             m["目录不存在：{0}"] = "Folder not found: {0}";
