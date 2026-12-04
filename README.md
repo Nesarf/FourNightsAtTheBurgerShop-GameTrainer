@@ -398,9 +398,9 @@ bash tools/gcmd.sh demand status   # 索取/榨取模式状态
 **三个可执行文件都带签名**，签的是 **S.M.Y.T.**（自签证书，不是商业证书）。
 
 ```
-汉堡店修改器-安装程序.exe    O=S.M.Y.T., CN=S.M.Y.T. Code Signing
-数值修改器.exe              O=S.M.Y.T., CN=S.M.Y.T. Code Signing
-18-9L-6_ED-7-45-45_C-LS.dll       O=S.M.Y.T., CN=S.M.Y.T. Code Signing
+18-9L-6_ED-7-45-45_C-LS-Installer.exe   O=S.M.Y.T., CN=S.M.Y.T.
+18-9L-6_ED-7-45-45_C-LS-Trainer.exe     O=S.M.Y.T., CN=S.M.Y.T.
+18-9L-6_ED-7-45-45_C-LS.dll             O=S.M.Y.T., CN=S.M.Y.T.
 ```
 
 自己可以核实：
@@ -459,12 +459,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 # 3. 和 SHA256SUMS.txt 里的那行比，一样就没被动过
 ```
 
-v1.0.113 的值是：
+v1.0.325 的值是：
 
 ```
-2c831f565a724e8c802f0906a5d5505c0cf4a71da70fa0332f5b2d27164fdc03  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-b44ca4aefece73316fd2fdb1b39bedc3ac3a93b988af20a6c85f4d489c5eab78  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-7c44084335cecffcd1a58903458c93eaabe9b34e76cbc86915ade1689e56c49b  18-9L-6_ED-7-45-45_C-LS.dll
+0cd4472c9e99c9da057470adf5a6504fd1192451de9ec4b4f85d48efb323da60  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+487eab5fb8377b623d69ef89a004fc0bf538821ebe8640778bb40ab1f2f00264  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+60d5c49200c06fa26a3235be9e5c1684b5639b647136d5c99c64d80136729dd0  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **校验和对不上就别运行**，那说明文件在中途被改过。

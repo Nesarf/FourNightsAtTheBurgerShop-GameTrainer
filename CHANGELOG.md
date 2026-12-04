@@ -11,6 +11,24 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.325
+
+**The signing subject is now `S.M.Y.T.`, without the `Code Signing` suffix.**
+
+### The publisher name
+
+The certificate's subject used to be `O=S.M.Y.T., CN=S.M.Y.T. Code Signing`, and that whole string is what Windows shows as the publisher under Digital Signatures in a file's properties. This version uses `O=S.M.Y.T., CN=S.M.Y.T.`.
+
+The subject is part of the certificate, so it cannot be changed at signing time — the only way is a new certificate. The new one has thumbprint `86347A33DB552717240C120DFC5457E1028E66B2` and is valid until 2031-12-05. The outgoing certificate and its private key are archived under the signing toolchain's `history/`, so files signed earlier still verify.
+
+### This machine has to trust it again
+
+A self-signed certificate is its own root. After a change like this, the new `.cer` has to go into the trusted root store on this machine, otherwise signatures report an unknown error.
+
+### Version
+
+All three artifacts at 1.0.325.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T.`.
+
 ## v1.0.113
 
 **The dll and trainer the installer puts in the game folder are now signed.**

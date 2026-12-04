@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.113</Version>
+    <Version>1.0.325</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier - Installer</Product>
     <!-- exe 自己的图标（与内嵌给窗口用的 art.ico 是同一个文件）。 -->
     <ApplicationIcon>art.ico</ApplicationIcon>
