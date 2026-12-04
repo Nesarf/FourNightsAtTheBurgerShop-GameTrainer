@@ -11,6 +11,22 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.110
+
+**Both executables now have an icon.**
+
+### Icon
+
+The trainer and installer executables now carry an icon, so Explorer, the taskbar and Alt+Tab no longer show a blank page.
+
+It is the same image the installer window has been using all along (`installer/art.ico`, seven sizes from 16 to 256), not a second copy — changing the icon means changing that one file, and both executables follow.
+
+The plugin DLL has no icon. That is not an oversight: Windows does not show icons for DLLs, and carrying one would only add a few hundred KB.
+
+### Version
+
+All three artifacts at 1.0.110.0, signatures Valid.
+
 ## v1.0.109
 
 **Verify the game before installing anything.**
