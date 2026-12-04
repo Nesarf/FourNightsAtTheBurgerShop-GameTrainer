@@ -427,9 +427,9 @@ The pitfalls include:
 **All three executables carry a signature**, issued to **S.M.Y.T.** (a self-signed certificate, not a commercial one).
 
 ```
-18-9L-6_ED-7-45-45_C-LS-Installer.exe   O=S.M.Y.T., CN=S.M.Y.T.
-18-9L-6_ED-7-45-45_C-LS-Trainer.exe     O=S.M.Y.T., CN=S.M.Y.T.
-18-9L-6_ED-7-45-45_C-LS.dll             O=S.M.Y.T., CN=S.M.Y.T.
+18-9L-6_ED-7-45-45_C-LS-Installer.exe   O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee
+18-9L-6_ED-7-45-45_C-LS-Trainer.exe     O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee
+18-9L-6_ED-7-45-45_C-LS.dll             O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee
 ```
 
 You can verify it yourself:
@@ -497,9 +497,9 @@ hash · compare it with the matching line in `SHA256SUMS.txt`, and if it is the 
 The values for v1.0.325 are:
 
 ```
-0cd4472c9e99c9da057470adf5a6504fd1192451de9ec4b4f85d48efb323da60  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-487eab5fb8377b623d69ef89a004fc0bf538821ebe8640778bb40ab1f2f00264  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-60d5c49200c06fa26a3235be9e5c1684b5639b647136d5c99c64d80136729dd0  18-9L-6_ED-7-45-45_C-LS.dll
+7774b4d7544d897103d40dc2f02ab448b20a9cdf0401832405b92786e8213d28  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+263631a495865df0b1f2706fb9db9adca00c00d86d70d158e333ebc7d29cfd72  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+a722640d7e51cf69828a07838d7700d444fd439b2019ee240f65152511192488  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **If the checksum does not match, do not run it** — that means the file was modified on the way.

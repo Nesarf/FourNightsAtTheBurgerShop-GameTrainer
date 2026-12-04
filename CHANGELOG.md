@@ -17,9 +17,9 @@ the `#N` after an entry is its number in that file.
 
 ### The publisher name
 
-The certificate's subject used to be `O=S.M.Y.T., CN=S.M.Y.T. Code Signing`, and that whole string is what Windows shows as the publisher under Digital Signatures in a file's properties. This version uses `O=S.M.Y.T., CN=S.M.Y.T.`.
+The certificate's subject used to be `O=S.M.Y.T., CN=S.M.Y.T. Code Signing`, and that whole string is what Windows shows as the publisher under Digital Signatures in a file's properties. This version uses `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
 
-The subject is part of the certificate, so it cannot be changed at signing time — the only way is a new certificate. The new one has thumbprint `86347A33DB552717240C120DFC5457E1028E66B2` and is valid until 2031-12-05. The outgoing certificate and its private key are archived under the signing toolchain's `history/`, so files signed earlier still verify.
+The subject is part of the certificate, so it cannot be changed at signing time — the only way is a new certificate. The new one has thumbprint `7F14193370A03917BA1AF801A9FF9137FB42D495` and is valid until 2031-12-05. The outgoing certificate and its private key are archived under the signing toolchain's `history/`, so files signed earlier still verify.
 
 ### This machine has to trust it again
 
@@ -27,7 +27,7 @@ A self-signed certificate is its own root. After a change like this, the new `.c
 
 ### Version
 
-All three artifacts at 1.0.325.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T.`.
+All three artifacts at 1.0.325.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
 
 ## v1.0.113
 
