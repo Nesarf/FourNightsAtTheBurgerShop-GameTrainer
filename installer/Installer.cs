@@ -19,7 +19,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.111";
+        internal const string Version = "1.0.112";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -484,7 +484,10 @@ namespace BurgerShopInstaller
             {
                 "数值修改器.exe",
                 "数值修改器.exe.config",
-                "RaveForever.ogg"
+                "RaveForever.ogg",
+                // v1.0.112 起修改器不再带 .exe.config（里面只有一句冗余的 supportedRuntime，
+                // 而这个名字叠了 exe 和 config 两层扩展名）。旧版本装进来的那份在这里清掉。
+                "18-9L-6_ED-7-45-45_C-LS-Trainer.exe.config"
             };
 
             foreach (string name in retired)

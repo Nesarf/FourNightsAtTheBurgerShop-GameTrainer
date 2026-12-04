@@ -10,13 +10,18 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.111</Version>
+    <Version>1.0.112</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
     <!-- exe 自己的图标。美术资源统一放在 installer/ 下，这边用相对路径引，
          不另存一份副本 —— 两个 exe 必须长得一样。 -->
     <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 不生成 <AssemblyName>.exe.config。
+         它里面只有一句 supportedRuntime（v4.0 / net472），对 .NET Framework 4.x 的 exe
+         是冗余的 —— PE 头本来就写了 CLR 版本，没有它照样起来。留着只会让游戏目录里多一个
+         「18-9L-6_ED-7-45-45_C-LS-Trainer.exe.config」这样叠了两层扩展名的怪名字。 -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
   </PropertyGroup>
 
   <ItemGroup>

@@ -459,12 +459,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 # 3. 和 SHA256SUMS.txt 里的那行比，一样就没被动过
 ```
 
-v1.0.111 的值是：
+v1.0.112 的值是：
 
 ```
-4b4df5207362a56498c3535c4aa6b1593848e4c9864b722c9abbf9425e9a0a20  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-5dd64168253f8cbf2e38fa6137e7d996b1135b8a442b7ed82f315b7b92a6aafb  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-c56609484f057e9ff74ff5ead1a134ed414d80d7080900d65357acabe07ddc2a  18-9L-6_ED-7-45-45_C-LS.dll
+170b949f167b1531557bfcaa8c0648c0e6667a7a6de2adc19590cc3ce9c6396e  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+589aca467ef9c3ce06f43971c9f245d4ebddfbe912c5a70440639d74fa05d080  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+100cc6c26af91cc6c7907c9c2537e3cd99769e16b83ca159a6499905f992d80d  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **校验和对不上就别运行**，那说明文件在中途被改过。

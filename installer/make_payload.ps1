@@ -75,7 +75,8 @@ Copy-Item (Join-Path $bepSrc 'doorstop_config.ini')  $staging -Force
 Copy-Item (Join-Path $bepSrc '.doorstop_version')    $staging -Force -ErrorAction SilentlyContinue
 # 编辑器 + 卸载脚本
 Copy-Item (Join-Path $dist '18-9L-6_ED-7-45-45_C-LS-Trainer.exe')         $staging -Force
-Copy-Item (Join-Path $dist '18-9L-6_ED-7-45-45_C-LS-Trainer.exe.config')  $staging -Force -ErrorAction SilentlyContinue
+# 修改器没有 .exe.config：里面只有一句冗余的 supportedRuntime，构建时已关掉生成
+# （见 trainer/BurgerShopTrainer.csproj 的 GenerateSupportedRuntime）。
 Copy-Item (Join-Path $dist '卸载还原.ps1')           $staging -Force
 Copy-Item (Join-Path $build '使用说明.md')           $staging -Force
 Copy-Item (Join-Path $build 'MANUAL.md')              $staging -Force
