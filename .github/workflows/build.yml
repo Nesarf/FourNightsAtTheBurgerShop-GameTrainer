@@ -28,7 +28,7 @@ jobs:
     name: Guard — no game content, dist complete
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: No game assets or game assemblies in the repo
         shell: pwsh
@@ -146,7 +146,7 @@ jobs:
           Write-Host "checksums:"
           $lines | ForEach-Object { Write-Host "  $_" }
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-assets
           path: out/
@@ -159,11 +159,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: release-assets
           path: out
