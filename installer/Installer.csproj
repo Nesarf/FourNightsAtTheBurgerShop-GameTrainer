@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.107</Version>
+    <Version>1.0.108</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier - Installer</Product>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
@@ -41,11 +41,32 @@
     <EmbeddedResource Include="payload.zip">
       <LogicalName>payload.zip</LogicalName>
     </EmbeddedResource>
+    <!-- 安装时的背景音乐。嵌在安装程序里，不释放到游戏目录 ——
+         装完它随进程消失，游戏目录里不会多出这个文件。
+         源文件在 installer\assets\ 下，那个目录被 .gitignore 挡住：
+         34 MB 的 ogg 一旦提交就永远留在 git 历史里。 -->
+    <EmbeddedResource Include="assets\RaveForever.ogg" Condition="Exists('assets\RaveForever.ogg')">
+      <LogicalName>RaveForever.ogg</LogicalName>
+    </EmbeddedResource>
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="System.IO.Compression" />
     <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- 安装时的背景音乐。ogg 只有纯托管的解码器靠得住：
+         系统自带的 WPF MediaPlayer 在没装 ogg 解码器的机器上直接报「收到文件失败」。 -->
+    <PackageReference Include="NAudio" Version="2.2.1" />
+    <PackageReference Include="NAudio.Vorbis" Version="1.5.0" />
+    <!-- 把上面那几个 dll 塞进 exe，安装程序仍然是单文件 -->
+    <PackageReference Include="Fody" Version="6.8.1" PrivateAssets="all" />
+    <PackageReference Include="Costura.Fody" Version="5.7.0" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="FodyWeavers.xml" />
   </ItemGroup>
 
 </Project>

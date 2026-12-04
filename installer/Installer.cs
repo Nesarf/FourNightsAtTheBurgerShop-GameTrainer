@@ -18,7 +18,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.107";
+        internal const string Version = "1.0.108";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -86,7 +86,118 @@ namespace BurgerShopInstaller
                 return;
             }
 
-            Application.Run(new MainForm());
+            // 背景音乐跟着进程走：关掉主界面之后，OnFormClosing 里那个
+            // S.M.Y.T. / F.D.C.U.S. 弹窗还在模态循环里，曲子不该在那里断掉；
+            // 等那个弹窗也关了、Application.Run 返回，才停。
+            using (BackgroundMusic music = BackgroundMusic.TryStart())
+            {
+                Application.Run(new MainForm());
+            }
+        }
+    }
+
+    /// <summary>
+    /// 安装时的背景音乐。曲子躺在 payload 里，不单独内嵌 —— 所以修改器本体
+    /// （那个几十 KB 的 exe）一个字节都没多。
+    ///
+    /// 用 NAudio + NVorbis 解码：纯托管，不依赖机器上装没装 ogg 解码器。
+    /// 系统自带的 WPF MediaPlayer 在没装解码器的机器上会直接报「收到文件失败」，
+    /// 而这个安装程序要发给别人，不能赌对方装了什么。
+    ///
+    /// 全程静默失败 —— 没声音是小事，挡住安装才是大事。
+    /// </summary>
+    internal sealed class BackgroundMusic : IDisposable
+    {
+        private const string TuneName = "RaveForever.ogg";
+
+        private NAudio.Vorbis.VorbisWaveReader _reader;
+        private NAudio.Wave.WaveOutEvent _output;
+        private string _tempFile;
+
+        /// <summary>能放就放；放不了返回 null，调用方照走安装流程。</summary>
+        internal static BackgroundMusic TryStart()
+        {
+            BackgroundMusic music = new BackgroundMusic();
+            try
+            {
+                music.Start();
+                return music;
+            }
+            catch
+            {
+                music.Dispose();
+                return null;
+            }
+        }
+
+        private void Start()
+        {
+            // 上次要是被强杀，临时文件会留下。超过一天就顺手清掉，
+            // 免得 %TEMP% 里攒一串 34 MB 的 ogg。
+            try
+            {
+                foreach (string stale in Directory.GetFiles(Path.GetTempPath(), "raveforever-*.ogg"))
+                {
+                    try
+                    {
+                        if (File.GetLastWriteTimeUtc(stale) < DateTime.UtcNow.AddDays(-1))
+                            File.Delete(stale);
+                    }
+                    catch { }
+                }
+            }
+            catch { }
+
+            Assembly asm = Assembly.GetExecutingAssembly();
+            using (Stream raw = asm.GetManifestResourceStream(TuneName))
+            {
+                if (raw == null) return;
+
+                // VorbisWaveReader 需要一个真实文件，所以先落到临时目录，Dispose 时删掉。
+                _tempFile = Path.Combine(Path.GetTempPath(),
+                    "raveforever-" + Guid.NewGuid().ToString("N") + ".ogg");
+                using (FileStream dst = File.Create(_tempFile))
+                {
+                    raw.CopyTo(dst);
+                }
+            }
+
+            _reader = new NAudio.Vorbis.VorbisWaveReader(_tempFile);
+            _output = new NAudio.Wave.WaveOutEvent();
+            _output.Init(_reader);
+            _output.Play();
+        }
+
+        public void Dispose()
+        {
+            try
+            {
+                if (_output != null)
+                {
+                    _output.Stop();
+                    _output.Dispose();
+                    _output = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_reader != null)
+                {
+                    _reader.Dispose();
+                    _reader = null;
+                }
+            }
+            catch { }
+
+            try
+            {
+                if (_tempFile != null && File.Exists(_tempFile))
+                    File.Delete(_tempFile);
+            }
+            catch { }
+            _tempFile = null;
         }
     }
 
@@ -334,11 +445,30 @@ namespace BurgerShopInstaller
             return false;
         }
 
+        // v1.0.107 把曲子放进过游戏目录，从 v1.0.108 起改成「只在安装时播放、不落地」。
+        // 载荷里不再有它，而旧清单会被新清单覆盖 —— 光靠卸载已经清不掉那个 34 MB 的遗留。
+        // 这里按哈希认一下再删：只有我们自己发出去的那一份会被删，同名但内容不同的文件不动。
+        private static void RemoveRetiredSong(string root, Action<Step> report)
+        {
+            const string name = "RaveForever.ogg";
+            const string shipped = "109c1843210ccb3b92f46d8b2704ab4437bb459b874271bea2c2103f4699529f";
+            try
+            {
+                string p = Path.Combine(root, name);
+                if (!File.Exists(p)) return;
+                if (!string.Equals(Sha256(p), shipped, StringComparison.OrdinalIgnoreCase)) return;
+                File.Delete(p);
+                report?.Invoke(new Step { Text = Txt.T("清掉上一版放进来的 {0}", name), Percent = 1 });
+            }
+            catch { }
+        }
+
         internal static int Install(string root, Action<Step> report)
         {
             // 【先清理旧版】**必须在解包之前** —— 否则装完才清，
             // 中途失败会留下两个插件同时在场的状态。
             CleanupLegacyPlugins(root, report);
+            RemoveRetiredSong(root, report);
 
             Assembly asm = Assembly.GetExecutingAssembly();
             using (Stream raw = asm.GetManifestResourceStream(Program.PayloadResource))

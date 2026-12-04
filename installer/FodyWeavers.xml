@@ -1,0 +1,4 @@
+<Weavers>
+  <!-- 把 NAudio / NVorbis 那几个 dll 打进 exe，安装程序继续是单文件 -->
+  <Costura />
+</Weavers>

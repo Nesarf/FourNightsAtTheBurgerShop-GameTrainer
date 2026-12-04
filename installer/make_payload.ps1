@@ -80,17 +80,8 @@ Copy-Item (Join-Path $dist '卸载还原.ps1')           $staging -Force
 Copy-Item (Join-Path $build '使用说明.md')           $staging -Force
 Copy-Item (Join-Path $build 'MANUAL.md')              $staging -Force
 
-# 随包曲子：安装到游戏根目录，文件名 RaveForever.ogg。
-# 源文件在 installer\assets\ 下，那个目录被 .gitignore 挡住 —— 34 MB 的 ogg 一旦提交就永远
-# 留在 git 历史里，而 git 对它没有压缩余地。代价是换台机器构建时它可能不在，
-# 所以这里明说，不安静地少一个文件。
-$rave = Join-Path $root 'assets\RaveForever.ogg'
-if (Test-Path $rave) {
-    Copy-Item $rave $staging -Force
-    Write-Host ('已并入随包曲子：RaveForever.ogg（{0:N1} MB）' -f ((Get-Item $rave).Length / 1MB))
-} else {
-    Write-Warning '未找到 installer\assets\RaveForever.ogg —— 这一版安装包不含随包曲子'
-}
+# 曲子不在这里 —— 它是安装程序自己的背景音乐，作为独立的嵌入资源编进 exe
+# （见 Installer.csproj 的 EmbeddedResource）。装完游戏目录里不会多出这个文件。
 
 $payload = Join-Path $root 'payload.zip'
 if (Test-Path $payload) { Remove-Item $payload -Force }

@@ -11,6 +11,36 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.108
+
+**The song now plays during installation instead of landing in the game folder.**
+
+v1.0.107 shipped it as an ordinary file, which left a 34 MB track sitting there that nothing ever played. This version takes a different route.
+
+### It plays while the installer runs
+
+The installer starts `RaveForever` (10:36) on launch and keeps playing through the progress bar, through closing the window, and through the modal `S.M.Y.T. / F.D.C.U.S.` box — it stops only when that box closes and the process exits.
+
+The song is an **embedded resource of its own**, not part of the payload: it is unpacked to a temp file, handed to the decoder, and deleted when the process ends. Nothing extra appears in the game folder.
+
+### Decoding does not depend on the system
+
+The built-in WPF `MediaPlayer` cannot open it — on a machine without an Ogg decoder it fails with "received file failure", which is exactly the environment the installer gets sent into. So this uses `NAudio` + `NVorbis` (fully managed), with `Costura.Fody` weaving those dlls into the exe. It is still a single file; 35.6 MB became 36.1 MB.
+
+### Silent mode stays silent
+
+`--install` / `--uninstall` take the windowless branch and never reach `Application.Run`, so no music.
+
+### Upgrading from v1.0.107
+
+Delete `RaveForever.ogg` from the game folder **by hand once**. The manifest gets overwritten by the new one and uninstall cannot reach it. The installer carries a hash-checked cleanup for it, but that cleanup measurably did not fire — better to say so plainly than to leave something pretending to work.
+
+### Regression
+
+Install 31 files / song never reaches the game folder / set `TargetHp` then reinstall still 888 / uninstall keeps the config. GUI starts, temp file appears, normal window close removes it. All three artifacts at v1.0.108.0, signatures Valid.
+
+---
+
 ## v1.0.107
 
 **The installer now carries a song.**
