@@ -11,6 +11,24 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.111
+
+**After verification passes, the install button can be clicked.**
+
+### Install button
+
+v1.0.110 had a dead end: finishing verification only called `RefreshButtons`, and that method updated the uninstall button and never touched install. The install button was disabled when the form was built and nothing ever restored it — so however clean the verification came out, the button stayed grey.
+
+The verification gate now lives only in `DoInstall`, and the button no longer blocks anyone by sitting grey. Clicking install without verifying no longer bounces you back: it runs the verification right there, and carries on if it passes.
+
+### Versions inside the installer
+
+The v1.0.110 installer shipped the 1.0.108 dll and trainer — `payload.zip` is prepared ahead of time, and rebuilding the exe does not rebuild it. This round the payload was rebuilt, so the installed dll and trainer are both 1.0.111.
+
+### Version
+
+All three artifacts at 1.0.111.0, signatures Valid.
+
 ## v1.0.110
 
 **Both executables now have an icon.**

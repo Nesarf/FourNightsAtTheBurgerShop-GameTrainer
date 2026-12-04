@@ -19,7 +19,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.110";
+        internal const string Version = "1.0.111";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -1004,6 +1004,9 @@ namespace BurgerShopInstaller
         private void RefreshButtons()
         {
             bool hasManifest = Installer.ReadManifest(_path.Text.Trim()).Count > 0;
+            // 这一行必须有：DoCheck 跑完只调 RefreshButtons，
+            // 少掉它的话验证通过了「安装」还是灰的。
+            _install.Enabled = !_busy;
             _uninstall.Enabled = !_busy && hasManifest && Directory.Exists(_path.Text.Trim());
         }
 
@@ -1121,11 +1124,10 @@ namespace BurgerShopInstaller
         private void SetBusy(bool busy)
         {
             _busy = busy;
-            // 忙的时候全灰；闲下来之后「安装」还要看验证过没有 ——
-            // 否则装完一次、目录没变，也会把验证门绕过去。
-            string root = _path.Text.Trim();
-            bool verified = string.Equals(_verifiedRoot, root, StringComparison.OrdinalIgnoreCase);
-            _install.Enabled = !busy && verified;
+            // 「安装」不再靠灰按钮拦人 —— 验证门统一放在 DoInstall 里。
+            // 之前这里是 !busy && verified，可 verified 只会在 DoCheck 后成立，
+            // 而 DoCheck 走的是 RefreshButtons（它不管 _install），于是按钮永远灰着。
+            _install.Enabled = !busy;
             _check.Enabled = !busy;
             _browse.Enabled = !busy;
             _path.Enabled = !busy;
@@ -1142,11 +1144,9 @@ namespace BurgerShopInstaller
             // 但验证本身只看「游戏完不完整」，有害注入的嫌疑不在这里挡。
             if (!string.Equals(_verifiedRoot, root, StringComparison.OrdinalIgnoreCase))
             {
-                MessageBox.Show(this,
-                    Txt.T("先点「验证游戏完整性」跑一遍。\n\n游戏本体或 BepInEx 缺东西的时候装进去，插件也不会被加载。"),
-                    Txt.T("还没验证"),
-                    MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
+                // 没验过就把验证直接跑起来 —— 让人自己去找按钮只会被卡住。
+                DoCheck();
+                if (!string.Equals(_verifiedRoot, root, StringComparison.OrdinalIgnoreCase)) return;
             }
 
             if (Installer.ReadManifest(root).Count > 0)
