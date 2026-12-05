@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <!-- 统一入口。WinExe：双击时没有黑框，和自己启动的真身保持一致。 -->
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <!-- 输出名和真身不同，否则 dist 里两个文件会撞名。
+         装进游戏目录时由 make_payload 改成 18-9L-6_ED-7-45-45_C-LS-Trainer.exe，
+         沿用老名字是为了让已经建好的快捷方式继续有效。 -->
+    <AssemblyName>BurgerShopLauncher</AssemblyName>
+    <RootNamespace>BurgerShopLauncher</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>..\dist\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>1.0.326</Version>
+    <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
+    <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Launcher.cs" />
+  </ItemGroup>
+
+</Project>

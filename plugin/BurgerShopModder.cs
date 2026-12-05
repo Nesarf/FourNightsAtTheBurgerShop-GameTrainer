@@ -8,6 +8,7 @@ using BepInEx.Configuration;
 using BepInEx.Logging;
 using HarmonyLib;
 using UnityEngine;
+using BurgerShopModder.Api;
 
 namespace BurgerShopModder
 {
@@ -15,9 +16,11 @@ namespace BurgerShopModder
     /// Four Nights at the Burger Shop — 数值修改器
     /// 用反射操作游戏托管字段，不修改原始 Assembly-CSharp.dll，卸载 BepInEx 即完全还原。
     /// </summary>
-    [BepInPlugin(Guid, "Burger Shop Trainer / 数值修改器", "1.0.325")]
+    [BepInPlugin(Guid, "Burger Shop Trainer / 数值修改器", "1.0.326")]
     [BepInProcess("Four Nights at the Burger Shop.exe")]
-    public class Plugin : BaseUnityPlugin
+    // partial：生态层（对外契约的实现、扩展加载、补丁冲突探测）在 Api\BurgerShopHost.cs 里，
+    // 不继续往这个 12470 行的文件里堆。这一行是两半之间的全部连接。
+    public partial class Plugin : BaseUnityPlugin, IBurgerShopHost
     {
         internal static Plugin _pluginInstance;
         public const string Guid = "nesarf.burgershop.modder";
@@ -804,29 +807,41 @@ namespace BurgerShopModder
             Log.LogInfo(L.T("数值修改器已加载 — F9 开关面板"));
 
             // 变化率 + 部件覆盖：都靠 Harmony 前缀/后缀补丁
+            //
+            // 【为什么一组一个 try】
+            // 这里原来是「一个 try 包住七组」。结果是一处失败，后面六组全都不执行：
+            // PatchRates 里只要有一个方法编译不过，换装、DLC 修复、活动记录、对话快进
+            // 就一起消失，玩家看到的是「除了面板什么都不工作」，而日志里只有一行初始化失败。
+            // 一组的成败不该由另一组决定 —— 这是反馈里第二条被明确点名的需求。
+            try { _harmony = new Harmony(HarmonyId); }
+            catch (Exception e)
+            {
+                Log.LogError(L.T("Harmony 实例创建失败，所有补丁都无法挂载：") + e);
+                Hint(L.T("Harmony 无法初始化，补丁全部未挂载"));
+                return;
+            }
+
+            // 命令接口单独起：它挂了不该影响补丁，补丁挂了也不该影响它。
             try
             {
                 // 命令接口：让游戏可由 pwsh / bash / cmd 直接驱动
                 _pluginInstance = this;
                 GameCommandServer.StartServer();
-
-                _harmony = new Harmony(HarmonyId);
-                PatchRates();
-                PatchTremor();
-                PatchKyuseiRate();
-                PatchDemand();
+            }
+            catch (Exception e) { Log.LogWarning(L.T("命令接口启动失败：") + e.Message); }
 
             // 记下"我读到的是哪一版配置"，写之前用它判断有没有被训练器改过
             try { CfgGuard.NoteRead(Config.ConfigFilePath); } catch { }
-                PatchPartOverride();
-                PatchDlcCheck();
-                PatchActivityEvents();
-                PatchDialogSkip();
-            }
-            catch (Exception e)
-            {
-                Log.LogError(L.T("Harmony 初始化失败：") + e);
-            }
+
+            // 每一组独立成败。失败的那组把异常记下来，面板上点名，其余照常。
+            RunPatchGroup("变化率", PatchRates);
+            RunPatchGroup("绝顶动摇", PatchTremor);
+            RunPatchGroup("连榨速率", PatchKyuseiRate);
+            RunPatchGroup("索取/榨取模式", PatchDemand);
+            RunPatchGroup("部件覆盖", PatchPartOverride);
+            RunPatchGroup("DLC 检测修正", PatchDlcCheck);
+            RunPatchGroup("活动记录", PatchActivityEvents);
+            RunPatchGroup("对话快进", PatchDialogSkip);
         }
 
         // =================================================================
@@ -1131,6 +1146,14 @@ namespace BurgerShopModder
 
         private void Update()
         {
+            // ---- 生态层：扩展的发现、状态广播 ----
+            // 【为什么在这里而不是 Awake】BepInEx 5 是「加载一个 dll 就立刻调它的 Awake」，
+            // 我们的 Awake 执行时，排在后面的插件还没进 AppDomain。
+            // 所以第一帧扫一次、第三帧补扫一次 —— 那时所有人都到齐了。
+            if (!_ecoInitDone) InitEcosystem();
+            if (!_ecoRescanDone && Time.frameCount > 3) RescanExtensions();
+            TickEcosystem();
+
             // 热键：只留面板、快照、自检。取证用的导出功能已按需求移除。
             if (Input.GetKeyDown(KeyCode.F9)) _showPanel = !_showPanel;
             if (Input.GetKeyDown(KeyCode.F5)) CaptureSnapshot();
@@ -9236,7 +9259,7 @@ namespace BurgerShopModder
         private string _aboutHint = "";
 
         /// <summary>插件版本。与 [BepInPlugin] 里那个字符串保持一致。</summary>
-        internal const string PluginVersion = "1.0.325";
+        internal const string PluginVersion = "1.0.326";
 
         private const string UrlRepo = "https://github.com/Nesarf/FourNightsAtTheBurgerShop-GameTrainer";
         private const string UrlBili = "https://space.bilibili.com/11247581";
@@ -9680,6 +9703,12 @@ namespace BurgerShopModder
                         break;
                 }
                 GUILayout.EndScrollView();
+
+                // 生态层：先报补丁组的成败，再画别人注册的面板段。
+                // 放在滚动区外面是有意的 —— 扩展该自己控制自己的高度，
+                // 塞进 300 高的滚动区里，会给它一个「我只有这么高」的错觉。
+                DrawPatchGroupStatus();
+                DrawExtensionSections();
 
                 {
                     if (_statusStyle == null)

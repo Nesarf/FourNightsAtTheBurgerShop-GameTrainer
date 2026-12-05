@@ -77,6 +77,27 @@ foreach ($t in $targets) {
     }
 }
 
+# 2b) 两个分层文件夹（mods / trainer）。
+#     只有「我们放的那份 README.txt」在里面时才删。
+#     里面还有别的文件，就说明用户或别人往里面放了东西 —— 整个跳过。
+#     宁可留下一个空壳，也不要删掉别人写的 mod。
+foreach ($t in @('mods', 'trainer')) {
+    $p = Join-Path $gameRoot $t
+    if (-not (Test-Path $p)) { continue }
+    $entries = @(Get-ChildItem -LiteralPath $p -Force -ErrorAction SilentlyContinue)
+    $onlyOurs = $true
+    foreach ($e in $entries) {
+        if ($e.Name -ne 'README.txt') { $onlyOurs = $false; break }
+    }
+    if ($onlyOurs) {
+        Remove-Item $p -Recurse -Force
+        Write-Host (T "已删除：$t" "Removed: $t") -ForegroundColor Green
+        $removed++
+    } else {
+        Write-Host (T "保留：$t（里面还有别的文件）" "Kept: $t (it still holds other files)") -ForegroundColor Yellow
+    }
+}
+
 Write-Host ""
 
 # 3) 顺带提一下修改器可能写入的开关进度（可选，不影响存档本体）

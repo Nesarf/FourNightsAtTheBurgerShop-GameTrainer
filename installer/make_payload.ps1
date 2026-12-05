@@ -74,12 +74,38 @@ Copy-Item (Join-Path $bepSrc 'winhttp.dll')          $staging -Force
 Copy-Item (Join-Path $bepSrc 'doorstop_config.ini')  $staging -Force
 Copy-Item (Join-Path $bepSrc '.doorstop_version')    $staging -Force -ErrorAction SilentlyContinue
 # 编辑器 + 卸载脚本
-Copy-Item (Join-Path $dist '18-9L-6_ED-7-45-45_C-LS-Trainer.exe')         $staging -Force
 # 修改器没有 .exe.config：里面只有一句冗余的 supportedRuntime，构建时已关掉生成
 # （见 trainer/BurgerShopTrainer.csproj 的 GenerateSupportedRuntime）。
+# 【修改器本体不在这里】它进 trainer\，根目录只留一个入口，见下面那段。
 Copy-Item (Join-Path $dist '卸载还原.ps1')           $staging -Force
 Copy-Item (Join-Path $build '使用说明.md')           $staging -Force
 Copy-Item (Join-Path $build 'MANUAL.md')              $staging -Force
+
+# 两个分层文件夹（放在游戏根目录）：
+#   mods\     扩展 dll 的家 —— 由插件自己扫描加载，不进 BepInEx 的插件链
+#   trainer\  金手指的地盘 —— 只改数值的那一侧
+#
+# 【每个目录必须至少有 README】Compress-Archive 不会打包空目录：
+# 只建目录不塞文件，解压出来那个文件夹根本不存在。
+# 文件名用 ASCII，避免中文名在 zip 条目里多一层编码不确定。
+$modsDir    = Join-Path $staging 'mods'
+$trainerDir = Join-Path $staging 'trainer'
+New-Item -ItemType Directory -Path $modsDir    -Force | Out-Null
+New-Item -ItemType Directory -Path $trainerDir -Force | Out-Null
+Copy-Item (Join-Path $root 'mods-readme.txt')    (Join-Path $modsDir    'README.txt') -Force
+Copy-Item (Join-Path $root 'trainer-readme.txt') (Join-Path $trainerDir 'README.txt') -Force
+
+# 根目录只留一个入口：
+#   根\18-9L-6_ED-7-45-45_C-LS-Trainer.exe   ← launcher，沿用旧名字
+#   trainer\18-9L-6_ED-7-45-45_C-LS-Trainer.exe  ← 修改器本体
+#
+# 沿用旧名字是有意的：改造之前用户建好的桌面快捷方式指向的就是这个路径，
+# 现在同一个路径上是一个入口，双击照样打开修改器，快捷方式一个都不用重建。
+# 两个文件在 dist 里名字不同（BurgerShopLauncher.exe / ..._Trainer.exe），
+# 装进游戏目录后才会出现「同名不同位置」—— 那正是这个布局的意思。
+$trainerExe = '18-9L-6_ED-7-45-45_C-LS-Trainer.exe'
+Copy-Item -LiteralPath (Join-Path $dist $trainerExe)          (Join-Path $trainerDir $trainerExe) -Force
+Copy-Item -LiteralPath (Join-Path $dist 'BurgerShopLauncher.exe') (Join-Path $staging $trainerExe)    -Force
 
 # 曲子不在这里 —— 它是安装程序自己的背景音乐，作为独立的嵌入资源编进 exe
 # （见 Installer.csproj 的 EmbeddedResource）。装完游戏目录里不会多出这个文件。

@@ -24,6 +24,9 @@
     <Compile Include="PresetStore.cs" />
     <Compile Include="GameBuild.cs" />
     <Compile Include="Localization.cs" />
+    <!-- 对外契约层：给别人接的公开类型，不引用任何内部实现。 -->
+    <Compile Include="Api\BurgerShopApi.cs" />
+    <Compile Include="Api\BurgerShopHost.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -261,6 +261,30 @@ hold these characters.
 | `ENGINEERING-NOTES.md` / `工程笔记.md` | **engineering notes**: symptom / root cause / fix / lesson for every pitfall (45 numbered entries + 5 appendices + 5 S-series entries, with a table of contents), English / Chinese |
 | `CHANGELOG.md` / `更新日志.md` | per-version changes, English / Chinese |
 
+## What the game folder gains
+
+The installer creates two folders at the game root. Their names say what belongs in them:
+
+| Folder | Contents | Managed by |
+| --- | --- | --- |
+| `mods/` | extension dlls implementing `IBurgerShopExtension` | the plugin, scanned at start-up |
+| `trainer/` | the numeric side (a readme for now) | the trainer |
+
+**`mods/` is not `BepInEx/plugins/`**, and that distinction is the point. BepInEx only loads plugins from
+`plugins/`, and everything it loads there is a peer — a dll in that folder competes with this plugin for the same
+game methods, and Harmony's priorities decide who wins. A dll in `mods/` is never started by BepInEx; this plugin
+finds it by reflection, deduplicates by `Id`, and calls `OnLoad`.
+
+The dividing line is "does it change how the game plays". Numbers-only changes belong in `trainer/`; anything that
+changes behaviour (a new pose, a new flow, a new entry point) goes in `mods/`. The two fail differently — one looks
+like a value not applying, the other like an action not firing — so mixing them makes the first step of any bug
+report "which half is this".
+
+What an extension gets is deliberately small: logging, a state snapshot, a state-change event, and one region on the
+panel. It cannot reach internal state, which is why internal changes do not break extensions.
+New capabilities arrive as new optional interfaces rather than as members added to the existing ones — C# 7.3 has no
+default interface methods, so adding a member to an old interface would break every implementation already published.
+
 ## Just download it (no build)
 
 `dist/` holds the finished products:
@@ -494,12 +518,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 Those three comments count the steps: download the exe and `SHA256SUMS.txt` into one directory · compute your own
 hash · compare it with the matching line in `SHA256SUMS.txt`, and if it is the same the file was not touched.
 
-The values for v1.0.325 are:
+The values for v1.0.326 are:
 
 ```
-7774b4d7544d897103d40dc2f02ab448b20a9cdf0401832405b92786e8213d28  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-263631a495865df0b1f2706fb9db9adca00c00d86d70d158e333ebc7d29cfd72  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-a722640d7e51cf69828a07838d7700d444fd439b2019ee240f65152511192488  18-9L-6_ED-7-45-45_C-LS.dll
+b4281b1aa84b0eee1b3c5f7550f63474b2090afa051048fa69a83c7533aeb85b  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+819e4fa4cf52cc6a6ff67653043e234ba14e469c879fc02fa37a0dea25b91558  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+6759c1160b461e1a62926f3cfa6c86ab8d94c43053fd191f9de4ee8130107162  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **If the checksum does not match, do not run it** — that means the file was modified on the way.

@@ -11,6 +11,34 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.326
+
+**The game folder now has two named layers, and one entry point at the root.**
+
+### One patch group no longer takes the rest down with it
+
+Every patch used to be installed inside a single `try` block — seven groups, one failure. A report from a player on a different game build made the consequence concrete: `PlayerControl.HPChange` failed to compile on their `Assembly-CSharp.dll`, the exception unwound the whole block, and the outfit swap, the DLC fix, the activity log and the dialogue skip were never patched. The panel still opened, so from the player's side the modifier looked alive while almost nothing worked.
+
+Each group now runs in its own `try`. A failed group records its exception, names itself on the panel, and the remaining groups still install. The panel shows "patch groups: 6/8 installed" plus the ones that failed, instead of one line in a log file nobody reads.
+
+### An extension contract, so other people can build on this
+
+Only two members of `Plugin` were `public`; the other 271 were `internal`. Nobody could attach anything to this plugin — the choices were to install the whole thing, or to patch the same game methods and compete for them.
+
+`Api/BurgerShopApi.cs` adds a small public contract: `IBurgerShopExtension` (what a mod implements), `IBurgerShopHost` (what the host offers — logging, a state snapshot, a state-change event, a panel section), and `BurgerShopState` (a read-only snapshot of six fields). It references no internal type, so the contract does not break when the implementation changes.
+
+Extensions load from `mods/` in the game folder, not from `BepInEx/plugins/`. A dll in `plugins/` is a plugin in its own right and competes for the same game methods; a dll in `mods/` is loaded by this plugin, deduplicated by `Id`, and handed only the host interface.
+
+### Two layers and one entry point
+
+`mods/` holds behaviour-changing extensions. `trainer/` holds the numeric side. The split exists because the two fail differently — one shows up as a number not applying, the other as an action not firing — and mixing them makes the first step of any bug report "which half is this".
+
+The root of the game folder now holds a single entry point. It keeps the name `18-9L-6_ED-7-45-45_C-LS-Trainer.exe` — the same name the trainer itself used before — so desktop shortcuts created by earlier versions keep working; what sits behind that name is now a launcher. The trainer itself moved to `trainer/`, and the launcher starts it from there, next to the installer, the uninstall script, the manual and the `mods/` folder.
+
+### Version
+
+All four artifacts at 1.0.326.0: the plugin dll, the trainer, the launcher, the installer. Signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.325
 
 **The signing subject is now `S.M.Y.T. External Communications Sub-Committee`.**

@@ -19,7 +19,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.325";
+        internal const string Version = "1.0.326";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -738,6 +738,12 @@ namespace BurgerShopInstaller
 
                 // 自底向上递归清掉空目录（含 BepInEx 这种运行期才建出来的空壳）
                 RemoveEmptyDirs(Path.Combine(root, "BepInEx"));
+
+                // 两个分层文件夹也收一遍。RemoveEmptyDirs 只删空的，
+                // 所以用户自己放进 mods\ 的 dll 会让目录保留下来 —— 这是要的：
+                // 卸载修改器不该连带删掉别人写的 mod。
+                RemoveEmptyDirs(Path.Combine(root, "mods"));
+                RemoveEmptyDirs(Path.Combine(root, "trainer"));
             }
 
             string summary = Txt.T("完成：删除 {0} 个文件", removed)
