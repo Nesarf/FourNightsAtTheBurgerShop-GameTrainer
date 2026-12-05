@@ -521,9 +521,9 @@ hash · compare it with the matching line in `SHA256SUMS.txt`, and if it is the 
 The values for v1.0.326 are:
 
 ```
-b4281b1aa84b0eee1b3c5f7550f63474b2090afa051048fa69a83c7533aeb85b  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+6f77bf9f910e861e5c3de20a10423e49c775d4efccbec4c1947c48cbe7a7fe07  18-9L-6_ED-7-45-45_C-LS-Installer.exe
 819e4fa4cf52cc6a6ff67653043e234ba14e469c879fc02fa37a0dea25b91558  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-6759c1160b461e1a62926f3cfa6c86ab8d94c43053fd191f9de4ee8130107162  18-9L-6_ED-7-45-45_C-LS.dll
+797e15426c4af295b37344ab436442faa3caaf1b23135c72ee5368b53af56b60  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **If the checksum does not match, do not run it** — that means the file was modified on the way.

@@ -658,7 +658,7 @@ ERR 删除预设失败：{0}	ERR failed to delete the preset: {0}
 [i18n] 载入英文对照表失败，界面按中文显示：	[i18n] failed to load the English table, the UI stays in Chinese: 
 [绑定] 校验失败：	[bindings] verification failed: 
 数值修改器已加载 — F9 开关面板	Trainer loaded - press F9 to toggle the panel
-Harmony 初始化失败：	Harmony initialisation failed: 
+Harmony 实例创建失败，所有补丁都无法挂载：	Harmony initialisation failed: 
 DLC 自检（修正 Patches/ 路径 bug）：文件 	DLC self-check (fixes a Patches/ path bug): file 
 存在	present
 不存在	absent
