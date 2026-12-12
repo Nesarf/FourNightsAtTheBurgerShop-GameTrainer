@@ -531,7 +531,11 @@ The values for v1.0.326 are:
 Every signing is recorded in the repository's [`SIGNINGS.ndjson`](SIGNINGS.ndjson) —
 it records the SHA256 both **before** and **after** signing, so it answers two things:
 which file went in to be signed, and which hash was published once it came out.
-Local paths have been stripped.
+
+The `file` and `from` fields carry a file name only, never a path.
+Entries written before December 2026 hold full local paths; the git history is left as it is —
+rewriting it would change every commit hash and move the commits that published tags already point at,
+which costs more than a few directory names are worth.
 
 ### Put plainly
 
