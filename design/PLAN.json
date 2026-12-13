@@ -184,6 +184,24 @@
       "notes": "第 15 条的修法不够。已加状态级兜底，但没在真实游玩里验过。和第 3 条一样带一条声明：可能不是固定触发，也要考虑游戏自身源码质量的可能 —— 拿到稳定复现步骤之前不动插件逻辑。",
       "touches": [],
       "verifiedBy": []
+    },
+    {
+      "id": "community-tools",
+      "title": "社区工具：Tonic（离线 mod 管理器）与 Syrup（mod 开发机）",
+      "scope": "capability",
+      "status": "open",
+      "parent": "plugin",
+      "after": [],
+      "source": "design/community-tools.md",
+      "notes": "两者共享 design/mod.schema.json，所以 schema 必须和修改器留在同一个仓库：分到两个仓库，第一次有人只更新一边，规范就开始散。发布形态是一个安装器（勾选控制）加两者各自单独的压缩包。单独下载这条路径带来一条硬约束：工具必须自己建 mods\\ 并放入与安装器逐字相同的 README，否则两条安装路径产出的目录不一样，而玩家读到的文档只有一份。反过来 trainer\\ 不由工具创建 —— 那是金手指那个产品的目录，让一个工具去建另一个产品的目录，出问题时归属就说不清。tools\\ 里工具已经在就不建，不在就提示玩家放进来，不做自我移动。",
+      "touches": [
+        "tonic/",
+        "syrup/",
+        "shared/",
+        "design/mod.schema.json",
+        "design/community-tools.md"
+      ],
+      "verifiedBy": []
     }
   ]
 }

@@ -1,0 +1,60 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/Nesarf/FourNightsAtTheBurgerShop-GameTrainer/design/mod.schema.json",
+  "title": "Four Nights at the Burger Shop mod manifest",
+  "description": "mods/<id>/mod.json 的格式定义。修改器、Tonic、Syrup 三方都读这一份。schema 整数变化才算破坏性改动；新增可选字段不算。",
+  "type": "object",
+  "required": ["schema", "id", "name", "version", "kind"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": {
+      "const": 1,
+      "description": "格式版本。读的人见到比自己认识的大就拒绝加载，不要猜。"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(\\.[a-z0-9][a-z0-9-]*)+$",
+      "description": "唯一标识，形如 作者.名字，全小写。与 IBurgerShopExtension.Id 同一套规则。重复的 id 后到的那个不加载。"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "给人看的名字，可以任意语言。"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$",
+      "description": "语义化版本，三段数字。宿主不解析，只显示和比较是否相同。"
+    },
+    "author": {
+      "type": "string",
+      "description": "署名。省略时显示为未知。"
+    },
+    "description": {
+      "type": "string",
+      "description": "一句话说明这个 mod 做什么。列表里显示这一行。"
+    },
+    "kind": {
+      "enum": ["asset", "extension", "preset"],
+      "description": "决定交给谁处理。asset 走资源替换，extension 走 dll 加载，preset 走配置合并。"
+    },
+    "targets": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^(asset|patch|config):.+$"
+      },
+      "description": "它改了什么，写成 类型:名字。冲突检测的唯一依据：两个 mod 的 targets 有交集就是冲突。extension 类型不手写这一项，由宿主在加载后探测填入 —— 手写等于让作者撒谎。"
+    },
+    "requires": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "依赖的 mod id。第一版不强制，留字段是为了以后加依赖不算破坏性改动。"
+    },
+    "provides": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "提供给别的 mod 的东西。同样先留着不用。"
+    }
+  }
+}
