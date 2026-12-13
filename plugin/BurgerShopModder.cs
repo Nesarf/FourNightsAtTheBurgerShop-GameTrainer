@@ -16,7 +16,7 @@ namespace BurgerShopModder
     /// Four Nights at the Burger Shop — 数值修改器
     /// 用反射操作游戏托管字段，不修改原始 Assembly-CSharp.dll，卸载 BepInEx 即完全还原。
     /// </summary>
-    [BepInPlugin(Guid, "Burger Shop Trainer / 数值修改器", "1.0.326")]
+    [BepInPlugin(Guid, "Burger Shop Trainer / 数值修改器", "1.0.327")]
     [BepInProcess("Four Nights at the Burger Shop.exe")]
     // partial：生态层（对外契约的实现、扩展加载、补丁冲突探测）在 Api\BurgerShopHost.cs 里，
     // 不继续往这个 12470 行的文件里堆。这一行是两半之间的全部连接。
@@ -9259,7 +9259,7 @@ namespace BurgerShopModder
         private string _aboutHint = "";
 
         /// <summary>插件版本。与 [BepInPlugin] 里那个字符串保持一致。</summary>
-        internal const string PluginVersion = "1.0.326";
+        internal const string PluginVersion = "1.0.327";
 
         private const string UrlRepo = "https://github.com/Nesarf/FourNightsAtTheBurgerShop-GameTrainer";
         private const string UrlBili = "https://space.bilibili.com/11247581";

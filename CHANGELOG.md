@@ -11,6 +11,28 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.327
+
+**A false "duplicate extension Id" warning is gone, and the extension layer was exercised in the game for the first time.**
+
+### What the warning said, and why it was wrong
+
+Every start-up reported that an extension Id was already loaded and the later one would be skipped. Two scans run on purpose: the first at frame one, the second after frame three, because BepInEx loads plugin dlls one at a time — a dll sitting behind this plugin in the folder is not in the AppDomain yet when the first scan runs.
+
+The second scan walked the same types again, and `Activator.CreateInstance` ran before the Id check. So each type was instantiated a second time, its Id read, found duplicated, and thrown away. Nothing was broken; the duplicate really was skipped. But the warning described the scanner talking to itself, not two mods colliding — and a player who reads "Id already loaded" goes looking for a mod they installed twice.
+
+A set of already-tried types now short-circuits that path. The warning appears only when two different types really do claim the same Id.
+
+### The extension layer, run rather than only compiled
+
+This is the first build where the contract was exercised end to end. A probe dll placed in `mods\` was found by the first scan; `OnLoad` ran with a working host; `GetState()` returned a coherent snapshot (all zeroes and an empty pose on the title screen, which is correct — there is no player object yet); its panel section drew inside the panel; the second scan loaded nothing.
+
+The same run also confirmed the per-group patch status line on the panel: eight groups, all installed, one line instead of eight log entries.
+
+### Version
+
+All four artifacts at 1.0.327.0. Signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.326
 
 **The game folder now has two named layers, and one entry point at the root.**

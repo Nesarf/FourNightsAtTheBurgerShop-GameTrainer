@@ -250,6 +250,16 @@ namespace BurgerShopModder
         private readonly List<IBurgerShopExtension> _extensions = new List<IBurgerShopExtension>();
         private readonly HashSet<string> _extensionIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
+        /// <summary>
+        /// 已经试过的类型。
+        ///
+        /// 【为什么需要它】补扫那一次会把同一个 dll 的同一批类型再遍历一遍。
+        /// 没有这个集合时，每个类型会被重新实例化、读一次 Id、发现重复、丢弃 ——
+        /// 功能上无害（Id 去重拦住了），但每次启动都会留一条「扩展 Id 重复」的 Warning。
+        /// 玩家看到那条会以为自己的 mod 撞车了，而实际上只是我们扫了两次。
+        /// </summary>
+        private readonly HashSet<Type> _triedTypes = new HashSet<Type>();
+
         private bool _ecoInitDone;
         private bool _ecoRescanDone;
         private bool _ecoCollisionAudited;
@@ -401,6 +411,9 @@ namespace BurgerShopModder
                     if (!t.IsClass || t.IsAbstract || !t.IsPublic) continue;
                     if (!typeof(IBurgerShopExtension).IsAssignableFrom(t)) continue;
                     if (t.GetConstructor(Type.EmptyTypes) == null) continue;
+                    // 同一个类型只试一次：补扫会把同一批类型再走一遍，重复实例化没有意义，
+                    // 而且会留一条让玩家误解的「Id 重复」警告。
+                    if (!_triedTypes.Add(t)) continue;
                     TryLoadExtension(t);
                 }
                 catch (Exception e)
@@ -462,6 +475,7 @@ namespace BurgerShopModder
             }
             _extensions.Clear();
             _extensionIds.Clear();
+            _triedTypes.Clear();
             _sections.Clear();
             _sectionOrder.Clear();
         }
