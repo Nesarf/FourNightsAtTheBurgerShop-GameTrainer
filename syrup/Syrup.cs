@@ -12,11 +12,181 @@ namespace Syrup
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            // 命令行入口：不给参数就开界面。
+            //
+            // 【为什么要有它】「先验一遍再写进去」是这个程序的承诺，而脚本里没法打开窗口；
+            // 命令行上跑的就是界面上那同一个 DeepCheck 与 CompileInto，不是另写的一份。
+            if (args != null && args.Length > 0)
+            {
+                Environment.ExitCode = CommandLine.Run(args);
+                return;
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
+        }
+    }
+
+    /// <summary>
+    /// 命令行入口。三个子命令，各自调界面上的同一个方法：
+    ///
+    ///   --validate <包目录>            读清单 + DeepCheck
+    ///   --compile  <包目录> [源码.cs]   编成包里的 dll（不给源码就找 Plugin.cs）
+    ///   --export   <包目录> [目标.zip]  打包（不给目标就存桌面）
+    ///
+    /// 退出码：0 = 没问题；1 = 有问题（清单读不了、还有待处理的项、编译失败）；
+    /// 2 = 用法不对、找不到包，或者环境缺东西。
+    ///
+    /// 【它一个目录都不建】和界面同一条规矩：定位不到游戏就直说，不猜。
+    /// 【输出】从 cmd 里跑时附加到父控制台，附加不上就只留退出码；这条路上不弹窗。
+    /// </summary>
+    internal static class CommandLine
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool AttachConsole(int processId);
+
+        internal static int Run(string[] args)
+        {
+            AttachConsole(-1);
+
+            if (args.Length < 2)
+            {
+                Say("用法：");
+                Say("  Syrup.exe --validate <包目录>");
+                Say("  Syrup.exe --compile  <包目录> [源码.cs]");
+                Say("  Syrup.exe --export   <包目录> [目标.zip]");
+                return 2;
+            }
+
+            string verb = args[0];
+            string packDir = args[1];
+            string extra = args.Length > 2 ? args[2] : null;
+            string gameRoot = Community.GameRootFromLocation();
+
+            if (string.Equals(verb, "--validate", StringComparison.OrdinalIgnoreCase))
+                return Validate(packDir, gameRoot);
+            if (string.Equals(verb, "--compile", StringComparison.OrdinalIgnoreCase))
+                return Compile(packDir, extra, gameRoot);
+            if (string.Equals(verb, "--export", StringComparison.OrdinalIgnoreCase))
+                return Export(packDir, extra, gameRoot);
+
+            Say("不认识的子命令：" + verb);
+            return 2;
+        }
+
+        private static int Validate(string packDir, string gameRoot)
+        {
+            ModManifest m;
+            string why;
+            if (!ModManifest.TryLoad(packDir, out m, out why))
+            {
+                Say("清单读不了：" + why);
+                return 1;
+            }
+
+            Say("清单读得动：" + m.Display() + " · " + MainForm.KindText(m.Kind) +
+                " · 声明了 " + m.Targets.Count + " 项");
+
+            string mods = string.IsNullOrEmpty(gameRoot) ? null : Community.ModsPath(gameRoot);
+            List<string> issues = MainForm.DeepCheck(m, packDir, gameRoot, mods);
+            if (issues.Count == 0)
+            {
+                Say("挑不出别的问题。");
+                return 0;
+            }
+
+            for (int i = 0; i < issues.Count; i++) Say("  " + issues[i]);
+            return 1;
+        }
+
+        private static int Compile(string packDir, string sourceArg, string gameRoot)
+        {
+            string source;
+            if (!string.IsNullOrEmpty(sourceArg))
+            {
+                if (!File.Exists(sourceArg))
+                {
+                    Say("找不到源码：" + sourceArg);
+                    return 2;
+                }
+                source = File.ReadAllText(sourceArg, Encoding.UTF8);
+            }
+            else
+            {
+                string auto = Path.Combine(packDir, "Plugin.cs");
+                if (!File.Exists(auto))
+                {
+                    Say("包里没有 Plugin.cs，也没说源码在哪。用法：--compile <包目录> [源码.cs]");
+                    return 2;
+                }
+                source = File.ReadAllText(auto, Encoding.UTF8);
+            }
+
+            string message;
+            string outPath;
+            bool ok = MainForm.CompileInto(source, packDir, gameRoot, out message, out outPath);
+            Say(message);
+            return ok ? 0 : 1;
+        }
+
+        private static int Export(string packDir, string targetArg, string gameRoot)
+        {
+            if (!Directory.Exists(packDir))
+            {
+                Say("找不到包目录：" + packDir);
+                return 2;
+            }
+
+            // 导出的东西别人会直接解压进 mods\，所以先按同一个判据验一遍。
+            // 界面上是「问一句」，这里是「说出来然后继续」—— 命令行的调用方在看着退出码。
+            int verdict = 0;
+            ModManifest m;
+            string why;
+            if (!ModManifest.TryLoad(packDir, out m, out why))
+            {
+                Say("清单读不了，导出的 zip 装上去也不会生效 —— " + why);
+                verdict = 1;
+            }
+            else
+            {
+                string mods = string.IsNullOrEmpty(gameRoot) ? null : Community.ModsPath(gameRoot);
+                List<string> issues = MainForm.DeepCheck(m, packDir, gameRoot, mods);
+                for (int i = 0; i < issues.Count; i++) Say("  " + issues[i]);
+                if (issues.Count > 0) verdict = 1;
+            }
+
+            string target = targetArg;
+            if (string.IsNullOrEmpty(target))
+            {
+                string name = Path.GetFileName(packDir.TrimEnd(Path.DirectorySeparatorChar,
+                                                              Path.AltDirectorySeparatorChar));
+                target = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Desktop),
+                                      name + ".zip");
+            }
+
+            try
+            {
+                if (File.Exists(target)) File.Delete(target);
+                System.IO.Compression.ZipFile.CreateFromDirectory(packDir, target,
+                    System.IO.Compression.CompressionLevel.Optimal, false);
+                Say("导出好了：" + target);
+            }
+            catch (Exception e)
+            {
+                Say("导出失败：" + e.Message);
+                return 1;
+            }
+
+            return verdict;
+        }
+
+        private static void Say(string message)
+        {
+            try { Console.Out.WriteLine(message); }
+            catch { }
         }
     }
 
@@ -439,12 +609,12 @@ namespace Syrup
         /// 内置那一份优先 —— 它给现代 C#；系统那一份只在没有内置时报出来，
         /// 而且是带着「只到 C# 5」这个事实一起报的。
         /// </summary>
-        private string FindCompiler(out bool usedSystem)
+        internal static string FindCompiler(string gameRoot, out bool usedSystem)
         {
             usedSystem = false;
-            if (string.IsNullOrEmpty(_gameRoot)) return null;
+            if (string.IsNullOrEmpty(gameRoot)) return null;
 
-            string builtIn = Path.Combine(Community.ToolsPath(_gameRoot), "syrup-net", "csc.exe");
+            string builtIn = Path.Combine(Community.ToolsPath(gameRoot), "syrup-net", "csc.exe");
             if (File.Exists(builtIn)) return builtIn;
 
             string windir = Environment.GetFolderPath(Environment.SpecialFolder.Windows);
@@ -472,13 +642,13 @@ namespace Syrup
         /// 【不能用 /nostdlib】用了会让 System.dll 与 System.Core.dll 各被引两份，
         /// 直接撞 CS1703 重复引用。补一个 netstandard 就够，基类库仍用编译器自己那套。
         /// </summary>
-        private List<string> CollectReferences()
+        internal static List<string> CollectReferences(string gameRoot)
         {
             List<string> refs = new List<string>();
-            if (string.IsNullOrEmpty(_gameRoot)) return refs;
+            if (string.IsNullOrEmpty(gameRoot)) return refs;
 
-            string core = Path.Combine(Community.ToolsPath(_gameRoot), "..", "BepInEx", "core");
-            string managed = Path.Combine(_gameRoot,
+            string core = Path.Combine(Community.ToolsPath(gameRoot), "..", "BepInEx", "core");
+            string managed = Path.Combine(gameRoot,
                 "Four Nights at the Burger Shop_Data", "Managed");
 
             string[] names =
@@ -515,45 +685,62 @@ namespace Syrup
         /// </summary>
         private void Compile()
         {
-            if (string.IsNullOrEmpty(_packDir) || !Directory.Exists(_packDir))
+            string message;
+            string outPath;
+            bool ok = CompileInto(_code.Text, _packDir, _gameRoot, out message, out outPath);
+
+            _compileResult.ForeColor = ok ? Color.ForestGreen : Color.Firebrick;
+            _compileResult.Text = message;
+            if (ok) FillFiles();
+        }
+
+        /// <summary>
+        /// 编译的核心。界面上按一下「编译成 dll」和脚本里跑 --compile 走的都是这一个方法 ——
+        /// 两条路各写一份的话会给出不同的 dll，而作者只会看到「界面能编、命令行不能」。
+        ///
+        /// 失败时的错误原样带出 —— csc 报的「行号: 列号: 代码」是作者唯一能用的线索，
+        /// 在这里翻译一遍只会把它变得没法搜。
+        /// </summary>
+        internal static bool CompileInto(string code, string packDir, string gameRoot,
+                                         out string message, out string outPath)
+        {
+            message = null;
+            outPath = null;
+
+            if (string.IsNullOrEmpty(packDir) || !Directory.Exists(packDir))
             {
-                _compileResult.ForeColor = Color.Firebrick;
-                _compileResult.Text = "先选一个包 —— 编出来的 dll 要有个地方放。";
-                return;
+                message = "先选一个包 —— 编出来的 dll 要有个地方放。";
+                return false;
             }
 
-            if (string.IsNullOrWhiteSpace(_code.Text))
+            if (string.IsNullOrWhiteSpace(code))
             {
-                _compileResult.ForeColor = Color.Firebrick;
-                _compileResult.Text = "源码是空的。";
-                return;
+                message = "源码是空的。";
+                return false;
             }
 
             bool usedSystem;
-            string csc = FindCompiler(out usedSystem);
+            string csc = FindCompiler(gameRoot, out usedSystem);
             if (csc == null)
             {
-                _compileResult.ForeColor = Color.Firebrick;
-                _compileResult.Text =
-                    "找不到编译器。内置那一份在 tools\\syrup-net\\ 里，跑一次部署器就会解出来。";
-                return;
+                message = "找不到编译器。内置那一份在 tools\\syrup-net\\ 里，跑一次部署器就会解出来。";
+                return false;
             }
 
-            List<string> refs = CollectReferences();
+            List<string> refs = CollectReferences(gameRoot);
             if (refs.Count == 0)
             {
-                _compileResult.ForeColor = Color.Firebrick;
-                _compileResult.Text = "找不到引用程序集 —— 这个游戏目录里没有 BepInEx 与 Managed\\。";
-                return;
+                message = "找不到引用程序集 —— 这个游戏目录里没有 BepInEx 与 Managed\\。";
+                return false;
             }
 
             // 文件名从清单里取 id 的最后一段，于是产物名字与包对得上。
             string stem = "plugin";
             try
             {
-                ModManifest m;
+                ModManifest named;
                 string why;
-                string manifestPath = Path.Combine(_packDir, ModManifest.ManifestName);
+                string manifestPath = Path.Combine(packDir, ModManifest.ManifestName);
                 if (File.Exists(manifestPath))
                 {
                     string text = File.ReadAllText(manifestPath, Encoding.UTF8);
@@ -563,10 +750,10 @@ namespace Syrup
                     {
                         File.WriteAllText(Path.Combine(temp, ModManifest.ManifestName), text,
                             new UTF8Encoding(false));
-                        if (ModManifest.TryLoad(temp, out m, out why) && !string.IsNullOrEmpty(m.Id))
+                        if (ModManifest.TryLoad(temp, out named, out why) && !string.IsNullOrEmpty(named.Id))
                         {
-                            int dot = m.Id.LastIndexOf('.');
-                            stem = dot >= 0 && dot < m.Id.Length - 1 ? m.Id.Substring(dot + 1) : m.Id;
+                            int dot = named.Id.LastIndexOf('.');
+                            stem = dot >= 0 && dot < named.Id.Length - 1 ? named.Id.Substring(dot + 1) : named.Id;
                         }
                     }
                     finally { try { Directory.Delete(temp, true); } catch { } }
@@ -574,14 +761,14 @@ namespace Syrup
             }
             catch { }
 
-            string outPath = Path.Combine(_packDir, stem + ".dll");
+            string target = Path.Combine(packDir, stem + ".dll");
 
             StringBuilder args = new StringBuilder();
             args.Append("/nologo /target:library /optimize+ ");
             // 只有内置那一份认得 /langversion。系统那一份是 Roslyn 之前的一代，
             // 给它这个参数会直接报 CS1617，而那个错看起来像作者写错了版本号。
             if (!usedSystem) args.Append("/langversion:latest ");
-            args.Append("/out:\"").Append(outPath).Append("\" ");
+            args.Append("/out:\"").Append(target).Append("\" ");
             for (int i = 0; i < refs.Count; i++)
                 args.Append("/r:\"").Append(refs[i]).Append("\" ");
 
@@ -589,7 +776,7 @@ namespace Syrup
             string source = Path.GetTempPath() + "syrup-src-" + Guid.NewGuid().ToString("N") + ".cs";
             try
             {
-                File.WriteAllText(source, _code.Text, new UTF8Encoding(true));   // 带 BOM，中文注释不会乱
+                File.WriteAllText(source, code, new UTF8Encoding(true));   // 带 BOM，中文注释不会乱
                 args.Append("\"").Append(source).Append("\"");
 
                 ProcessStartInfo info = new ProcessStartInfo(csc, args.ToString());
@@ -607,23 +794,21 @@ namespace Syrup
                     exit = p.HasExited ? p.ExitCode : -1;
                 }
 
-                if (exit == 0 && File.Exists(outPath))
+                if (exit == 0 && File.Exists(target))
                 {
-                    _compileResult.ForeColor = Color.ForestGreen;
-                    _compileResult.Text = "编好了：" + Path.GetFileName(outPath) +
+                    message = "编好了：" + Path.GetFileName(target) +
                         "（" + (usedSystem ? "系统 csc，C# 5" : "内置 Roslyn") + "）";
-                    FillFiles();
+                    outPath = target;
+                    return true;
                 }
-                else
-                {
-                    _compileResult.ForeColor = Color.Firebrick;
-                    _compileResult.Text = "没编过：" + FirstLines(output, 3);
-                }
+
+                message = "没编过：" + FirstLines(output, 3);
+                return false;
             }
             catch (Exception e)
             {
-                _compileResult.ForeColor = Color.Firebrick;
-                _compileResult.Text = "编译器起不来：" + e.Message;
+                message = "编译器起不来：" + e.Message;
+                return false;
             }
             finally
             {
@@ -676,7 +861,7 @@ namespace Syrup
             }
             else
             {
-                List<string> issues = DeepCheck(onDisk);
+                List<string> issues = DeepCheck(onDisk, _packDir, _gameRoot, _modsPath);
                 if (issues.Count > 0)
                 {
                     string text = string.Join(Environment.NewLine, issues.ToArray());
@@ -761,7 +946,7 @@ namespace Syrup
         private void UpdateCompilerInfo()
         {
             bool usedSystem;
-            string csc = FindCompiler(out usedSystem);
+            string csc = FindCompiler(_gameRoot, out usedSystem);
 
             if (csc == null)
             {
@@ -1090,7 +1275,7 @@ namespace Syrup
                 return;
             }
 
-            List<string> deep = DeepCheck(m);
+            List<string> deep = DeepCheck(m, _packDir, _gameRoot, _modsPath);
             if (deep.Count == 0)
             {
                 Say("读得动，也挑不出别的问题：" + m.Display() + " · " + KindText(m.Kind) +
@@ -1116,16 +1301,16 @@ namespace Syrup
         ///
         /// 还没选包时（2)(3) 跳过 —— 那时候包目录都不存在，没有文件可数。
         /// </summary>
-        private List<string> DeepCheck(ModManifest m)
+        internal static List<string> DeepCheck(ModManifest m, string packDir, string gameRoot, string modsPath)
         {
             List<string> issues = new List<string>();
             if (m == null) return issues;
 
             // 1. 依赖的包在不在
-            if (m.Requires.Count > 0 && !string.IsNullOrEmpty(_modsPath) && Directory.Exists(_modsPath))
+            if (m.Requires.Count > 0 && !string.IsNullOrEmpty(modsPath) && Directory.Exists(modsPath))
             {
                 List<string> problems;
-                List<ModManifest> present = Community.ReadAll(_gameRoot, out problems);
+                List<ModManifest> present = Community.ReadAll(gameRoot, out problems);
 
                 // 判据只有一份：Tonic 显示缺依赖、插件将来要拦加载，走的都是
                 // ModManifest.FindMissingRequires。在这里再抄一遍循环，两处迟早会分叉 ——
@@ -1150,10 +1335,10 @@ namespace Syrup
             }
 
             // 后面两条要有包目录才能查。
-            if (string.IsNullOrEmpty(_packDir) || !Directory.Exists(_packDir)) return issues;
+            if (string.IsNullOrEmpty(packDir) || !Directory.Exists(packDir)) return issues;
 
             string[] files;
-            try { files = Directory.GetFiles(_packDir, "*", SearchOption.AllDirectories); }
+            try { files = Directory.GetFiles(packDir, "*", SearchOption.AllDirectories); }
             catch { return issues; }
 
             int dlls = 0;
@@ -1304,7 +1489,7 @@ namespace Syrup
             }
         }
 
-        private static string KindText(ModKind kind)
+        internal static string KindText(ModKind kind)
         {
             switch (kind)
             {

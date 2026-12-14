@@ -27,7 +27,7 @@ namespace BurgerShopModder.Api
         public const int ApiVersion = 1;
 
         /// <summary>扩展方法能拿到的宿主版本，与插件自己的版本号同源。</summary>
-        public const string HostVersion = "1.0.333";
+        public const string HostVersion = "1.0.334";
     }
 
     /// <summary>

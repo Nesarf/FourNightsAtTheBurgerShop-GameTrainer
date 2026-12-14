@@ -11,6 +11,28 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.334
+
+**Syrup has a command line too, and each subcommand calls the method the window calls.**
+
+### Three subcommands
+
+`--validate <pack dir>` reads the manifest and runs `DeepCheck`; `--compile <pack dir> [source.cs]` builds the dll into the pack (falling back to `Plugin.cs`); `--export <pack dir> [target.zip]` packs it (defaulting to the desktop, and validating first with the same judge). Exit codes: 0 = fine, 1 = problems, 2 = wrong usage or something missing in the environment.
+
+### Why not a second implementation
+
+"Validate before writing it in" is what this program promises, and a script cannot open the window. If the command line carried its own judge, an author would eventually meet "the window says fine, the command line says otherwise" — and once that happens, neither verdict is trusted. So `FindCompiler`, `CollectReferences` and `DeepCheck` became static and take the paths they need, and the compile core moved out of `Compile()` into `CompileInto`, called by both.
+
+### What was verified
+
+On the fixture: `--validate` on `ccc-parcel` reports "this asset pack has nothing but a manifest" and does **not** report a missing `base-api` (so the provides rule holds on the command line too); on `eee-lost` it reports the missing `test.nonexistent`; `--export` produced a 409-byte zip; `--compile` without a source exits 2 and says how to call it.
+
+What was not verified is a successful compile: the fixture has no BepInEx, no `Managed\`, and no bundled Roslyn, and reaching into the real game directory to get them is not worth it. Compiling from the window was verified at v1.0.330, and the shared path after the extraction is the same code.
+
+### Version
+
+All six programs and the installer are at 1.0.334.0, signatures Valid.
+
 ## v1.0.333
 
 **Tonic has a command-line entry, and it installs through the same method.**
