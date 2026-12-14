@@ -42,3 +42,10 @@ installer/assets/
 # static-check orphan list (rewritten on every run, never committed)
 _orphan.txt
 /_tmp/orphan.txt
+
+# Installer runtime log (written by every run, worthless in the repo)
+dist/installer.log
+
+# The unpacked segments behind community-tools.zip - the zip is the artifact,
+# these are what make-community-pack.ps1 splits it from
+dist/community-tools/
