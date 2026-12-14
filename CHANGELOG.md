@@ -11,6 +11,34 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.329
+
+**The installer now carries every optional part, and the user picks which to write.**
+
+### What it was doing
+
+The installer released one fixed set of files. The community tools arrived as a single extra checkbox bolted onto that, which does not survive a second optional part: each one needs its own skip check, its own layout row and its own command-line flag, and any that nobody wired up silently stayed installed.
+
+### What the installer does now
+
+The payload describes itself as a component table. Each component owns the top-level names it covers — `BepInEx`, `winhttp.dll`, `doorstop_config.ini`, `.doorstop_version` and `mods` for the core; the root entry and `trainer\` for the standalone trainer; both manuals; `tools\` for the community tools. `Install` releases an entry only when its component is selected, or when that component is mandatory.
+
+The checkboxes are generated from that table rather than written by hand, so a fifth component costs one table row and no layout work. An entry no component claims is still installed, deliberately: a top-level file added without registering it must not vanish silently.
+
+The core component is mandatory and disabled in the UI, so the one thing the mod cannot start without cannot be unticked. The rest follow the table's defaults: trainer and manuals on, community tools off.
+
+The command line gained `--all` and `--only a,b`, sharing the same table and the same decision function as the UI, so both entry points produce the same directory from the same selection.
+
+Four selections were measured on clean directories: default 30 files with `tools\` never appearing at all, `--only core` 25, `--all` 33, `--only core,community` 28. Uninstall removes all 33 and leaves the game executable.
+
+### Also fixed
+
+Four source version constants were still 1.0.328 while every csproj said 1.0.329, so the installer title, the `BepInPlugin` attribute, the plugin version string and the host API version all reported a version that had already shipped. All four are now 1.0.329.
+
+### Version
+
+All artifacts at 1.0.329.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.328
 
 **The panel now names the methods likely to fail before the game calls them.**
