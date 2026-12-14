@@ -290,6 +290,8 @@ namespace BurgerShopModder
             {
                 _ecoCollisionAudited = true;
                 AuditPatchCollisions();
+                // 补丁全部挂完之后再扫 IL —— 这时候 Harmony 的补丁表才是完整的。
+                IlRiskCheck.Run();
             }
         }
 
@@ -675,6 +677,24 @@ namespace BurgerShopModder
                 if (r.Ok) continue;
                 GUILayout.Label("    " + r.Name + " — " + r.Error);
             }
+        }
+
+        /// <summary>
+        /// 把 IL 风险结论画进面板。由 DrawWindow 在补丁组状态之后调用。
+        /// 【为什么要单独一行】补丁组说的是「挂上了没有」，IL 风险说的是
+        /// 「挂上了但可能编译不过」—— 后者在挂载时看不出来，只在第一次调用时才炸。
+        /// 这两件事得分开说，否则玩家会以为挂上了就等于能用。
+        /// </summary>
+        private void DrawIlRiskStatus()
+        {
+            string s = IlRiskCheck.Summary();
+            if (string.IsNullOrEmpty(s)) return;
+
+            GUILayout.Label(L.T("IL 检查：") + s);
+
+            IList<string> risks = IlRiskCheck.Risks();
+            for (int i = 0; i < risks.Count; i++)
+                GUILayout.Label("    " + risks[i]);
         }
 
         // ================= 内部告警的落点 =================

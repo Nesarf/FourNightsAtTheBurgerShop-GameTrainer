@@ -11,6 +11,30 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.328
+
+**The panel now names the methods likely to fail before the game calls them.**
+
+### What was going wrong
+
+Harmony builds a detour at runtime by moving the original method body into a generated one. Some IL survives that move worse than others, and the clearest case is `starg`, a write back into a parameter. On one player's build `PlayerControl.HPChange` and `PlayerControl.EcstasyChange` both threw `IL Compile Error` while every patch was reported as installed. Whether the body contained `starg` was exactly the line between those two and the methods that worked.
+
+### What the plugin does now
+
+At start-up it reads `Assembly-CSharp.dll` once with Mono.Cecil, walks every method it has patched, counts `starg` in each body, and names the ones that have any. A method that contains one is not broken; it is the one that will fail if this build's IL disagrees with ours.
+
+It runs after the patch audit, because that is the first moment Harmony's patch table is complete. The whole check sits inside a try/catch — a diagnostic must never be the reason the plugin fails to load.
+
+The log alone would be read by whoever already suspected something. The panel line is read by everyone: `已扫 58 个目标，其中 2 个含 starg`.
+
+### Verified in the game
+
+On the Ver 1.2 build the scan found exactly two methods: `PlayerControl.HPChange` (1 `starg`) and `PlayerControl.EcstasyChange` (1). That matches an independent Cecil disassembly of the same file and is the same pair the player reported. The other 56 of the 58 targets produced no warning.
+
+### Version
+
+All four artifacts at 1.0.328.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.327
 
 **A false "duplicate extension Id" warning is gone, and the extension layer was exercised in the game for the first time.**
