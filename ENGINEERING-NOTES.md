@@ -2637,6 +2637,38 @@ The v1.0.332 run first went the wrong way. The signer's `-SigningDir` defaults t
 
 That work is now `tools/record-signings.py`: give it a version and the signer's ledger, and it picks that version's rows, skips the ones already recorded, and appends the rest with the `prev` chain carried on. Running it twice appends nothing. The judge is a round trip: delete the last seven rows of the real ledger, let it put them back, and compare content and order; run it again and expect zero appends.
 
+## 49. The signing material was always in the archive directory, while `-SigningDir` defaults to the code directory
+
+During the v1.0.332 release the signer reported "no certificate at …smyt-codesign.pfx". It looked like the material had been wiped, so a pfx and a password were exported from the certificate store all over again — a long way round.
+
+What is actually true is written in the signer repository's `README.local.md`: the code lives in `D:\OnlySign\smyt` (public repository), the material lives in the signing material directory (in no repository at all), and `-SigningDir` defaults to the directory the script itself is in. Run without the argument and it starts a second set of material and ledger inside the code directory — which is exactly what "the material was wiped" looked like.
+
+Two lessons: a tool's default value answers a question it cannot answer (where the material is, only the caller knows); and when something fails, read the tool's own documentation before starting to repair.
+
+## 50. Packing the community bundle moved into the Deployer
+
+`tools/make-community-pack.ps1` did four things: lay out the directory, split segments, self-check, zip. The first three are the same kind of work the Deployer already does (`--pack` splits segments); only laying out the directory was new.
+
+After moving it, `Deployer.exe --community <source dir> --out <zip>` does it in one command and the script is gone. Two self-checks: every payload must join back byte for byte; the output directory may hold exactly one executable. Neither failure shows up while packing — both surface later as "the deployer says a segment is missing" or "I double-clicked something that should not exist".
+
+The segment count went from 99 to 96 because the compression implementation changed (`Compress-Archive` to `ZipFile.CreateFromDirectory`). Round-trip equality is the judge; the count is not.
+
+## 51. The installer payload turned from a procedure into a manifest
+
+`make_payload.ps1` used to do it all in 168 lines: unpack BepInEx, place the plugin and config, assemble the staging tree, zip it. Asking "what goes into this build" meant reading those 168 lines.
+
+Now `installer/payload.manifest` writes down the action, source and destination line by line, and `Deployer.exe --payload` assembles it. The script only fetches (download and unpack BepInEx, fetch the compiler) and then calls the Deployer — keeping the fetch in the script is deliberate: a program handed to players should not carry network fetching.
+
+Equivalence was measured, not assumed: the manifest-built payload and the old script's output both have 47 entries, and neither has a file the other lacks. Size went from 8.12 MB to 7.88 MB, which is a difference in compression, not in content.
+
+## 52. Syrup's command line, and naming what is missing
+
+`--validate`, `--compile` and `--export` each call the method the window calls: `FindCompiler`, `CollectReferences` and `DeepCheck` became static and take their paths explicitly, and the compile core moved out of `Compile()` into `CompileInto`. A second judge on the command line would eventually produce "the window says fine, the command line says otherwise".
+
+v1.0.337 filled a gap: "no reference assemblies" used to appear only when `refs.Count == 0`, so a single missing `netstandard.dll` went silently to the compiler and came back as CS0012 — a message whose literal meaning is far from the real cause. The four references that are always needed (`BepInEx.dll`, `0Harmony.dll`, `Assembly-CSharp.dll`, `netstandard.dll`) are now named one by one; missing modules are only mentioned, since different Unity versions export different sets.
+
+The same release stopped hard-coding the `Managed\` folder name and looks for the single `*_Data\Managed` instead. With more than one candidate it does not guess — a guess there produces a dll compiled against somebody else's assemblies, and that only explodes inside the game.
+
 ## S7. Burger countdown: implemented, behaviour not measured
 
 **Status: awaiting a real test**

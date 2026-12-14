@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.336</Version>
+    <Version>1.0.337</Version>
     <Product>Four Nights at the Burger Shop - Tonic</Product>
     <!-- 图标复用 installer\ 下那一份，不另存副本：三个 exe 必须长得一样。 -->
     <ApplicationIcon>..\installer\art.ico</ApplicationIcon>

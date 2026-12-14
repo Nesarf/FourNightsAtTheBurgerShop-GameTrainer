@@ -642,14 +642,18 @@ namespace Syrup
         /// 【不能用 /nostdlib】用了会让 System.dll 与 System.Core.dll 各被引两份，
         /// 直接撞 CS1703 重复引用。补一个 netstandard 就够，基类库仍用编译器自己那套。
         /// </summary>
-        internal static List<string> CollectReferences(string gameRoot)
+        internal static List<string> CollectReferences(string gameRoot, out List<string> missing)
         {
             List<string> refs = new List<string>();
-            if (string.IsNullOrEmpty(gameRoot)) return refs;
+            missing = new List<string>();
+            if (string.IsNullOrEmpty(gameRoot))
+            {
+                missing.Add("游戏目录");
+                return refs;
+            }
 
             string core = Path.Combine(Community.ToolsPath(gameRoot), "..", "BepInEx", "core");
-            string managed = Path.Combine(gameRoot,
-                "Four Nights at the Burger Shop_Data", "Managed");
+            string managed = FindManagedDir(gameRoot);
 
             string[] names =
             {
@@ -666,17 +670,49 @@ namespace Syrup
                 string b = Path.Combine(managed, names[i]);
                 if (File.Exists(a)) refs.Add(a);
                 else if (File.Exists(b)) refs.Add(b);
+                else missing.Add(names[i]);
             }
 
             // 游戏自己的程序集：改游戏行为要用到。
             string game = Path.Combine(managed, "Assembly-CSharp.dll");
-            if (File.Exists(game)) refs.Add(game);
+            if (File.Exists(game)) refs.Add(game); else missing.Add("Assembly-CSharp.dll");
 
             // 桥。少了它上面那些一个都编不过。
             string netstandard = Path.Combine(managed, "netstandard.dll");
-            if (File.Exists(netstandard)) refs.Add(netstandard);
+            if (File.Exists(netstandard)) refs.Add(netstandard); else missing.Add("netstandard.dll");
 
             return refs;
+        }
+
+        /// <summary>
+        /// 找游戏的数据目录。名字是「&lt;游戏名&gt;_Data」，跟着 build 走 —— 写死的话游戏换一个
+        /// 版本就一个引用都找不到，而玩家看到的还是同一句「没有 BepInEx 与 Managed\」。
+        ///
+        /// 找到唯一一个带 Managed\ 的才用；零个或多个都回到写死那个路径（它多半不存在），
+        /// 于是缺什么会被逐条报出来。多个候选时不猜，是因为猜错会编出一个引用了别人家
+        /// 程序集的 dll，那种错要到游戏里才炸。
+        /// </summary>
+        private static string FindManagedDir(string gameRoot)
+        {
+            string exact = Path.Combine(gameRoot, "Four Nights at the Burger Shop_Data", "Managed");
+            if (Directory.Exists(exact)) return exact;
+
+            try
+            {
+                string[] dirs = Directory.GetDirectories(gameRoot, "*_Data", SearchOption.TopDirectoryOnly);
+                string found = null;
+                for (int i = 0; i < dirs.Length; i++)
+                {
+                    string candidate = Path.Combine(dirs[i], "Managed");
+                    if (!Directory.Exists(candidate)) continue;
+                    if (found != null) return exact;      // 不止一个，不猜
+                    found = candidate;
+                }
+                if (found != null) return found;
+            }
+            catch { }
+
+            return exact;
         }
 
         /// <summary>
@@ -727,10 +763,28 @@ namespace Syrup
                 return false;
             }
 
-            List<string> refs = CollectReferences(gameRoot);
+            List<string> missing;
+            List<string> refs = CollectReferences(gameRoot, out missing);
             if (refs.Count == 0)
             {
                 message = "找不到引用程序集 —— 这个游戏目录里没有 BepInEx 与 Managed\\。";
+                return false;
+            }
+
+            // 这四个缺了必然编不过，而且缺了以后的报错（CS0012 之类）字面意思离真正的原因很远。
+            // 其余的模块缺失只提示：不同 Unity 版本导出的模块不一样，少一个未必用得上。
+            string[] required = { "BepInEx.dll", "0Harmony.dll", "Assembly-CSharp.dll", "netstandard.dll" };
+            List<string> fatal = new List<string>();
+            for (int i = 0; i < required.Length; i++)
+            {
+                if (missing.Contains(required[i])) fatal.Add(required[i]);
+            }
+            if (fatal.Count > 0)
+            {
+                message = "缺这些引用，编不过：" + string.Join("、", fatal.ToArray()) +
+                          Environment.NewLine +
+                          "  它们在游戏目录的 *_Data\\Managed\\ 与 tools\\BepInEx\\core\\ 里；" +
+                          "先跑一次安装器或部署器把它们装回来。";
                 return false;
             }
 

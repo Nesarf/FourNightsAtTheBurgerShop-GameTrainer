@@ -11,6 +11,26 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.337
+
+**Syrup names the references it cannot find, and stops hard-coding the `Managed\` folder name.**
+
+### Naming them
+
+"No reference assemblies" used to appear only when nothing at all was found; a single missing `netstandard.dll` went silently to the compiler and came back as CS0012, a message whose literal meaning is far from the real cause. The four references that are always needed (`BepInEx.dll`, `0Harmony.dll`, `Assembly-CSharp.dll`, `netstandard.dll`) are now listed one by one, with where they belong: `*_Data\Managed\` and `tools\BepInEx\core\`. Missing modules are still only mentioned, since different Unity versions export different sets and a missing one may go unused.
+
+### The folder name
+
+The `Managed\` path was hard-coded to `Four Nights at the Burger Shop_Data`. If the game ever renames its build folder, Syrup would find no references at all and the player would still see the same sentence. It now looks for the single `*_Data\Managed`; with more than one candidate it does not guess — a guess there produces a dll compiled against somebody else's assemblies, and that only explodes inside the game.
+
+### Verified
+
+A `FakeGame_Data\Managed\` containing only one `UnityEngine.dll` was placed in the fixture: `--compile` reports the four missing references by name and exits 1. Finding the folder is verified at the same time — its name is not the hard-coded one.
+
+### Version
+
+All six programs and the installer are at 1.0.337.0, signatures Valid.
+
 ## v1.0.336
 
 **The installer payload turned from a procedure into a manifest.**
