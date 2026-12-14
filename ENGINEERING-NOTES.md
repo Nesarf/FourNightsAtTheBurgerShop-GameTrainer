@@ -2629,6 +2629,14 @@ TargetHp 120 + Save                 named preset still 150, autosave = 120
 
 ---
 
+## 48. There are two signing ledgers, and only one of them is written automatically
+
+The signer keeps its own ledger (in the signing material directory); the one in the repository, `SIGNINGS.ndjson`, is the public record meant for people to read. The two grow separately, so every release somebody copies the new rows across by hand — v1.0.330, v1.0.331, and again for v1.0.332.
+
+The v1.0.332 run first went the wrong way. The signer's `-SigningDir` defaults to "the directory the script itself is in", and on this machine the code and the signing material live apart. Run without that argument, it started a second set of pfx, password and ledger inside the code directory — signing still worked (the private key is in the certificate store, and `Get-SmytIdentity` prefers that one), but the material and the ledger landed where they do not belong. It looked exactly like "the original material was wiped", and a replacement was built before the real location was found.
+
+That work is now `tools/record-signings.py`: give it a version and the signer's ledger, and it picks that version's rows, skips the ones already recorded, and appends the rest with the `prev` chain carried on. Running it twice appends nothing. The judge is a round trip: delete the last seven rows of the real ledger, let it put them back, and compare content and order; run it again and expect zero appends.
+
 ## S7. Burger countdown: implemented, behaviour not measured
 
 **Status: awaiting a real test**
