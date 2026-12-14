@@ -132,12 +132,13 @@ jobs:
           Copy-Item '使用说明.md'               'out/Manual-zh-CN.md'
           Copy-Item 'MANUAL.md'                  'out/Manual-en.md'
 
-          # [community tools, signed locally]
+          # tools/ [community tools, signed locally]
           # Tonic / Syrup / Deployer are built here but NOT signed here, same as
           # everything else in dist/. So this zip is the one produced by
-          # tools/make-community-pack.ps1 on the signing machine and synced in --
-          # never rebuilt by CI, because a CI-rebuilt zip would ship unsigned exes
-          # with a .zip that looks identical to the signed one.
+          # `Deployer.exe --community <素材目录> --out dist/community-tools.zip`
+          # on the signing machine and synced in -- never rebuilt by CI, because a
+          # CI-rebuilt zip would ship unsigned exes with a .zip that looks
+          # identical to the signed one.
           # If it is missing, fail loudly: a release without it is a release where
           # the community tools silently did not happen.
           if (-not (Test-Path -LiteralPath 'dist/community-tools.zip')) {

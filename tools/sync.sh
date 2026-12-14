@@ -109,7 +109,6 @@ CODE=(
   tools/sync.sh
   tools/schema_check.py
   tools/fetch-roslyn.ps1
-  tools/make-community-pack.ps1
   tools/record-signings.py
   dist/2×9+9L+6[ED]+7+2×45→1[C]+LS.dll
   dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe

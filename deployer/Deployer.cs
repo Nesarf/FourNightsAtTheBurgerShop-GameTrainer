@@ -14,6 +14,18 @@ namespace Deployer
         [STAThread]
         private static void Main(string[] args)
         {
+            // 社区工具包：--community <素材目录> --out <输出.zip> [--log <日志文件>]
+            // 组装、切段、自检、压包都在 Payload.BuildCommunity 里；它和 --pack 共用同一条段名约定。
+            string communitySource = ArgValue(args, "--community");
+            if (!string.IsNullOrEmpty(communitySource))
+            {
+                StringBuilder built = new StringBuilder();
+                try { Payload.BuildCommunity(communitySource, ArgValue(args, "--out"), line => built.AppendLine(line)); }
+                catch (Exception e) { built.AppendLine("中断了：" + e.Message); }
+                WriteLog(args, built);
+                return;
+            }
+
             // 打包模式：--pack <源目录> [--out <出包目录>] [--log <日志文件>]
             // 切分与重组都在 Payload 里，所以段名约定只有一份，不会两边漂。
             string packSource = ArgValue(args, "--pack");
@@ -152,6 +164,144 @@ namespace Deployer
 
             say("");
             say("打包完成：" + done + " 个载荷，输出到 " + outDir);
+        }
+
+        /// <summary>
+        /// 把素材目录做成社区工具包：组装、切段、自检、压成一个 zip。
+        ///
+        /// 素材目录里要有 Tonic.exe、Syrup.exe、Deployer.exe，以及 syrup-net\（编译器目录）
+        /// 或者一份现成的 syrup-net.zip。段名约定与部署端共用同一个 SplitOne，所以打包与
+        /// 解包不会各说各的。
+        ///
+        /// 【为什么自检】段拼不回来、出包目录里多留了一个裸 exe、压缩时漏掉一段 —— 这三件事
+        /// 都不会在打包时报错，只会在玩家那里变成「部署器说找不到段」或者「双击了一个不该
+        /// 存在的东西」。所以出包之前自己拼一遍、自己数一遍。
+        /// </summary>
+        internal static void BuildCommunity(string sourceDir, string outZip, Action<string> say)
+        {
+            if (!Directory.Exists(sourceDir))
+            {
+                say("素材目录不存在：" + sourceDir);
+                return;
+            }
+            if (string.IsNullOrEmpty(outZip))
+            {
+                say("没说输出到哪里。用法：--community <素材目录> --out <输出.zip>");
+                return;
+            }
+
+            string work = Path.Combine(Path.GetTempPath(), "deployer-community-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(work);
+                string staging = Path.Combine(work, "staging");
+                Directory.CreateDirectory(staging);
+
+                // 两个 exe 先摆进 staging，Pack 只认它那三个载荷名。
+                string[] exeNames = { "Tonic.exe", "Syrup.exe" };
+                for (int i = 0; i < exeNames.Length; i++)
+                {
+                    string src = Path.Combine(sourceDir, exeNames[i]);
+                    if (!File.Exists(src))
+                    {
+                        say("素材目录里没有 " + exeNames[i] + "。");
+                        return;
+                    }
+                    File.Copy(src, Path.Combine(staging, exeNames[i]), true);
+                }
+
+                // 编译器：现成的 zip 直接用，否则把目录压一份。
+                string compiler = Path.Combine(sourceDir, CompilerZip);
+                if (File.Exists(compiler))
+                {
+                    File.Copy(compiler, Path.Combine(staging, CompilerZip), true);
+                }
+                else
+                {
+                    string dir = Path.Combine(sourceDir, "syrup-net");
+                    if (!Directory.Exists(dir))
+                    {
+                        say("素材目录里既没有 " + CompilerZip + " 也没有 syrup-net\\，编不出包。");
+                        return;
+                    }
+                    compiler = Path.Combine(staging, CompilerZip);
+                    System.IO.Compression.ZipFile.CreateFromDirectory(dir, compiler,
+                        System.IO.Compression.CompressionLevel.Optimal, false);
+                    say("编译器：" + (new FileInfo(compiler).Length / 1048576.0).ToString("0.00") + " MB");
+                }
+
+                string parts = Path.Combine(work, "parts");
+                Directory.CreateDirectory(parts);
+                Pack(staging, parts, say);
+
+                // 玩家解压之后唯一能双击的东西。
+                string self = Path.Combine(sourceDir, "Deployer.exe");
+                if (!File.Exists(self)) self = Application.ExecutablePath;
+                File.Copy(self, Path.Combine(parts, "Deployer.exe"), true);
+
+                // 自检一：每个载荷拼回来要与原件逐字节一致。
+                for (int i = 0; i <= exeNames.Length; i++)
+                {
+                    string name = i < exeNames.Length ? exeNames[i] : CompilerZip;
+                    string stem = Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
+                    byte[] joined = JoinParts(parts, stem);
+                    byte[] original = File.ReadAllBytes(Path.Combine(staging, name));
+                    if (joined.Length != original.Length)
+                    {
+                        say("自检不通过：" + stem + " 拼回 " + joined.Length + " 字节，原件 " + original.Length + " 字节。");
+                        return;
+                    }
+                    for (int k = 0; k < joined.Length; k++)
+                    {
+                        if (joined[k] != original[k])
+                        {
+                            say("自检不通过：" + stem + " 的第 " + k + " 个字节与原件不同。");
+                            return;
+                        }
+                    }
+                    say(stem + "：" + CountParts(parts, stem) + " 段，往返一致（" + original.Length + " 字节）");
+                }
+
+                // 自检二：出包目录里只允许一个可执行文件，而且必须是部署器自己。
+                string[] exes = Directory.GetFiles(parts, "*.exe", SearchOption.TopDirectoryOnly);
+                if (exes.Length != 1 ||
+                    !string.Equals(Path.GetFileName(exes[0]), "Deployer.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    say("自检不通过：出包目录里应只有 Deployer.exe，实际 " + exes.Length + " 个 exe。");
+                    return;
+                }
+
+                string parent = Path.GetDirectoryName(Path.GetFullPath(outZip));
+                if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                if (File.Exists(outZip)) File.Delete(outZip);
+                System.IO.Compression.ZipFile.CreateFromDirectory(parts, outZip,
+                    System.IO.Compression.CompressionLevel.Optimal, false);
+
+                say("");
+                say("社区工具包：" + outZip + "（" + (new FileInfo(outZip).Length / 1048576.0).ToString("0.00") + " MB）");
+            }
+            catch (Exception e)
+            {
+                say("中断了：" + e.Message);
+            }
+            finally
+            {
+                try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
+            }
+        }
+
+        private static int CountParts(string dir, string stem)
+        {
+            return Directory.GetFiles(dir, stem + ".*.dat", SearchOption.TopDirectoryOnly).Length;
+        }
+
+        private static byte[] JoinParts(string dir, string stem)
+        {
+            string[] parts = Directory.GetFiles(dir, stem + ".*.dat", SearchOption.TopDirectoryOnly);
+            Array.Sort(parts, ComparePartIndex);
+            List<byte> buffer = new List<byte>();
+            for (int i = 0; i < parts.Length; i++) buffer.AddRange(File.ReadAllBytes(parts[i]));
+            return buffer.ToArray();
         }
 
         private static void SplitOne(string path, string outDir, PayloadKind kind, Action<string> say)

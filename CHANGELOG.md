@@ -11,6 +11,26 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.335
+
+**Packing the community bundle moved from a script into the Deployer.**
+
+### One command
+
+`Deployer.exe --community <source dir> --out dist\community-tools.zip` reads the source directory (`Tonic.exe`, `Syrup.exe`, `Deployer.exe`, plus `syrup-net\` or a ready `syrup-net.zip`), splits it into segments, checks itself, and writes one zip. `tools\make-community-pack.ps1` is gone.
+
+### Two self-checks
+
+Every payload must join back byte for byte; the output directory may hold exactly one executable, and it must be the Deployer itself. Neither failure shows up while packing — both surface later as "the deployer says a segment is missing" or "I double-clicked something that should not exist".
+
+### Sharing the convention with the deploy side
+
+Splitting is `SplitOne`, joining is `Assemble`, and both live in the same class, so packing and unpacking cannot drift apart. `--pack` remains for the installer payload; `--community` is one layer above it.
+
+### Version
+
+All six programs and the installer are at 1.0.335.0, signatures Valid.
+
 ## v1.0.334
 
 **Syrup has a command line too, and each subcommand calls the method the window calls.**
