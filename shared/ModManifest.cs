@@ -47,6 +47,23 @@ namespace BurgerShopLocale
         /// <summary>清单文件名。固定写在包目录下。</summary>
         internal const string ManifestName = "mod.json";
 
+        /// <summary>
+        /// 禁用标记的文件名，写在包目录下，内容为空。
+        ///
+        /// 【为什么用标记文件，而不是改名或搬到 mods.disabled\】
+        /// 改名会让 mods\&lt;目录&gt;\mod.json 消失，扫描于是把它当成「没有清单的文件夹」——
+        /// 玩家看到一个自己刚禁用的包被归进「不算包」，会以为包坏了。
+        /// 搬到别处则要求管理器建目录，而建目录是安装器与部署器的事。
+        ///
+        /// 标记文件两头都不占：清单还在，包还认得出来，Tonic 能把它显示成「已禁用」而不是坏包；
+        /// 作者的 mod.json 一个字节都不用动，所以禁用再启用不会把清单格式改坏。
+        ///
+        /// 【谁认这个标记】
+        /// 插件读 mods\ 时跳过带标记的包，Tonic 照常列出但标灰，Syrup 写新包时不带标记。
+        /// 三处都从这一个常量取名字 —— 各写一遍的结果是先改的那边能跑，后改的安静地读错。
+        /// </summary>
+        internal const string DisabledMarkerName = ".disabled";
+
         /// <summary>id 规则与 IBurgerShopExtension.Id 同一套：作者.名字，全小写。</summary>
         private static readonly Regex IdPattern =
             new Regex(@"^[a-z0-9]+(\.[a-z0-9][a-z0-9-]*)+$", RegexOptions.CultureInvariant);
@@ -81,6 +98,14 @@ namespace BurgerShopLocale
 
         /// <summary>mod.json 所在目录的绝对路径。由加载方填，不从 JSON 读。</summary>
         internal string Directory;
+
+        /// <summary>
+        /// 这个包是不是启用着。由目录里有没有 <see cref="DisabledMarkerName"/> 决定，
+        /// 不从 JSON 读 —— 启用状态是本机的事，不该由作者写进他的清单里。
+        ///
+        /// 禁用的包照样读得出来、照样显示、参与不了冲突检测（它不会被加载）。
+        /// </summary>
+        internal bool Enabled = true;
 
         /// <summary>
         /// 从某个目录读清单。
@@ -130,6 +155,7 @@ namespace BurgerShopLocale
 
             ModManifest m = new ModManifest();
             m.Directory = modDirectory;
+            m.Enabled = !IsDisabled(modDirectory);
 
             // schema 第一个看 —— 版本不认识时，后面所有字段的含义都不可信。
             JsonValue schemaNode = root["schema"];
@@ -239,6 +265,217 @@ namespace BurgerShopLocale
             return true;
         }
 
+        /// <summary>这个包目录里有没有禁用标记。目录为空或读不了都算「没禁用」。</summary>
+        internal static bool IsDisabled(string modDirectory)
+        {
+            if (string.IsNullOrEmpty(modDirectory)) return false;
+            try { return File.Exists(Path.Combine(modDirectory, DisabledMarkerName)); }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// 启用或禁用一个包，返回是否真的改了。
+        ///
+        /// 【只动那个标记文件，别的一概不碰】启用就是删掉标记，禁用就是写一个空文件。
+        /// 这条约束让「禁用再启用」成为一个可逆操作：包的 mod.json 与素材一个字节都不会变，
+        /// 所以玩家反复开关几十次也不会把谁的东西改坏。
+        ///
+        /// 写之前看一眼当前状态，已经是要的那个值就不动 —— 幂等这一条要在这里成立，
+        /// 否则「修复」会变成「每次点一下都重写一遍文件」。
+        /// </summary>
+        internal static bool SetEnabled(string modDirectory, bool enabled, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(modDirectory))
+            {
+                error = "目录为空";
+                return false;
+            }
+            if (!System.IO.Directory.Exists(modDirectory))
+            {
+                error = "目录不存在：" + modDirectory;
+                return false;
+            }
+
+            string marker = Path.Combine(modDirectory, DisabledMarkerName);
+            bool currentlyDisabled = IsDisabled(modDirectory);
+            if (currentlyDisabled == !enabled) return false;    // 已经是要的状态
+
+            try
+            {
+                if (enabled)
+                {
+                    File.Delete(marker);
+                }
+                else
+                {
+                    // 空文件就够 —— 内容没有意义，存在本身就是全部信息。
+                    File.WriteAllBytes(marker, new byte[0]);
+                }
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = (enabled ? "启用" : "禁用") + "失败：" + e.Message;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 加载顺序文件的文件名，放在 mods\ 根下，每行一个包 id，靠前的先加载。
+        ///
+        /// 【为什么是 mods\order.txt，而不是 manifest 里的 loadAfter】
+        /// 顺序是本机的决定，不是作者的决定。同一个包在两个人的机器上可以排不同位置
+        /// （一个人用它的默认值，另一个人为了自己的搭配把它往后挪），
+        /// 而作者的 mod.json 在这两处必须逐字节相同 —— 否则禁用再启用、或者换个管理器，
+        /// 顺序就跟着清单一起漂了。写成单独一个文件，改顺序不必重写任何一个包。
+        ///
+        /// 【没有被列进去的包】排在所有列出来的包之后，按目录名排。
+        /// 「没写就不加载」这种默认会让一个刚丢进去的包静默失效，
+        /// 而玩家看不出是顺序的问题还是包的问题。
+        /// </summary>
+        internal const string OrderFileName = "order.txt";
+
+        /// <summary>
+        /// 读 mods\order.txt。返回 id 的先后顺序（已去掉空行与 # 开头的注释行）。
+        ///
+        /// 文件不存在不算错 —— 那是「全都按目录名排」的正常情况。
+        /// 有内容却读不了才记进 problems，因为那意味着玩家的排列被静默忽略了。
+        /// </summary>
+        internal static List<string> ReadOrder(string modsRoot, out List<string> problems)
+        {
+            List<string> order = new List<string>();
+            problems = new List<string>();
+            if (string.IsNullOrEmpty(modsRoot)) return order;
+
+            string path = Path.Combine(modsRoot, OrderFileName);
+            if (!File.Exists(path)) return order;
+
+            string[] lines;
+            try { lines = File.ReadAllLines(path, Encoding.UTF8); }
+            catch (Exception e)
+            {
+                problems.Add(OrderFileName + " 读不了：" + e.GetType().Name);
+                return order;
+            }
+
+            Dictionary<string, bool> seen = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < lines.Length; i++)
+            {
+                string line = lines[i].Trim();
+                if (line.Length == 0) continue;
+                if (line[0] == '#') continue;
+
+                // 同一个 id 写两遍时取第一次出现的位置 —— 后一行不生效，
+                // 但也不报错：玩家复制粘贴时多一行很常见，为这个拦住他没必要。
+                if (seen.ContainsKey(line)) continue;
+                seen[line] = true;
+                order.Add(line);
+            }
+            return order;
+        }
+
+        /// <summary>
+        /// 按 order.txt 给出的顺序排列 mods。返回新列表，不改入参。
+        ///
+        /// order 里写了但 mods 里没有的 id 放进 unknownIds 交回去 ——
+        /// 那多半是包被删了而 order.txt 没跟着改，或者 id 拼错了。
+        /// 静默忽略的后果是玩家改了半天顺序，发现某个包怎么也不动。
+        /// </summary>
+        internal static List<ModManifest> ApplyOrder(IList<ModManifest> mods, IList<string> order,
+            out List<string> unknownIds)
+        {
+            List<ModManifest> result = new List<ModManifest>();
+            unknownIds = new List<string>();
+            if (mods == null) return result;
+
+            Dictionary<string, ModManifest> byId =
+                new Dictionary<string, ModManifest>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < mods.Count; i++)
+            {
+                // 同一个 id 出现两次（两个目录声明同一个 id）时保留先扫到的那个。
+                // 这本身是个坏状态，但不该在这里决定谁赢 —— Tonic 会把它显示成冲突。
+                if (!byId.ContainsKey(mods[i].Id)) byId[mods[i].Id] = mods[i];
+            }
+
+            Dictionary<string, bool> placed = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
+            if (order != null)
+            {
+                for (int i = 0; i < order.Count; i++)
+                {
+                    ModManifest m;
+                    if (!byId.TryGetValue(order[i], out m))
+                    {
+                        unknownIds.Add(order[i]);
+                        continue;
+                    }
+                    if (placed.ContainsKey(order[i])) continue;
+                    placed[order[i]] = true;
+                    result.Add(m);
+                }
+            }
+
+            // 没被列出来的，按目录名排在后面 —— 和 ScanDirectory 的排序一致，
+            // 于是「没有 order.txt」与「order.txt 是空的」给出同一个结果。
+            List<ModManifest> rest = new List<ModManifest>();
+            for (int i = 0; i < mods.Count; i++)
+            {
+                if (placed.ContainsKey(mods[i].Id)) continue;
+                rest.Add(mods[i]);
+            }
+            rest.Sort(delegate(ModManifest a, ModManifest b)
+            {
+                return string.Compare(
+                    Path.GetFileName(a.Directory ?? ""),
+                    Path.GetFileName(b.Directory ?? ""),
+                    StringComparison.OrdinalIgnoreCase);
+            });
+            result.AddRange(rest);
+
+            return result;
+        }
+
+        /// <summary>
+        /// 把当前顺序写回 mods\order.txt。只写启用中的包 ——
+        /// 禁用的包留在文件里没有害处，但会让文件与「现在实际加载什么」对不上，
+        /// 而这份文件唯一的用途就是回答那个问题。
+        /// </summary>
+        internal static bool WriteOrder(string modsRoot, IList<ModManifest> ordered, out string error)
+        {
+            error = null;
+            if (string.IsNullOrEmpty(modsRoot))
+            {
+                error = "mods 目录为空";
+                return false;
+            }
+            if (!System.IO.Directory.Exists(modsRoot))
+            {
+                error = "mods 目录不存在：" + modsRoot;
+                return false;
+            }
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("# 加载顺序：靠前的先加载。每行一个包 id，这一行是注释。");
+            sb.AppendLine("# 没有列在这里的包排在后面，按目录名排。");
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                if (!ordered[i].Enabled) continue;
+                sb.AppendLine(ordered[i].Id);
+            }
+
+            try
+            {
+                File.WriteAllText(Path.Combine(modsRoot, OrderFileName), sb.ToString(),
+                    new UTF8Encoding(false));
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = "写不了 " + OrderFileName + "：" + e.Message;
+                return false;
+            }
+        }
+
         /// <summary>
         /// 扫一个 mods\ 目录，读出所有能读的清单。
         ///
@@ -278,6 +515,10 @@ namespace BurgerShopLocale
         ///
         /// 同一个包重复声明同一个 target 不算冲突（那是它自己的事），
         /// 所以这里只比不同 id 之间。
+        ///
+        /// 禁用的包不参与：它不会被加载，于是它占着的 target 也没占着。
+        /// 把它算进来的后果是 —— 玩家刚禁用了抢东西的那个包，冲突列表却还在报警，
+        /// 于是他会以为自己没关掉，或者以为这个功能坏了。
         /// </summary>
         internal static List<ModConflict> FindConflicts(IList<ModManifest> mods)
         {
@@ -288,6 +529,7 @@ namespace BurgerShopLocale
             for (int i = 0; i < mods.Count; i++)
             {
                 ModManifest m = mods[i];
+                if (!m.Enabled) continue;
                 for (int t = 0; t < m.Targets.Count; t++)
                 {
                     string target = m.Targets[t];

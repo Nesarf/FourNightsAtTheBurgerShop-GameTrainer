@@ -71,13 +71,53 @@ namespace Deployer
     /// 分到两个文件（或者一个脚本加一段代码）时，改一边忘另一边是迟早的事，
     /// 而那种错表现为「部署器说找不到段」，玩家看不出是哪个环节错了。
     ///
-    /// 约定：<小写 exe 名>.<序号>.dat，序号从 0 起，每段 64 KB，末段可短。
+    /// 约定：<小写载荷名>.<序号>.dat，序号从 0 起，每段 64 KB，末段可短。
     /// </summary>
     internal static class Payload
     {
         internal const int PartSize = 65536;
 
-        /// <summary>把源目录里的 Tonic.exe / Syrup.exe 切成数据段，写进出包目录。</summary>
+        /// <summary>
+        /// Syrup 自带的那份编译器（Roslyn 的 net472 版本，削到 14 个文件约 15 MB）。
+        ///
+        /// 它不能切进 syrup.*.dat：那一条流拼回来必须是一个 exe，而这是 14 个文件。
+        /// 所以走第三种载荷 —— 一个 zip，切成 syrup-net.*.dat，部署时解到 tools\syrup-net\。
+        /// 玩家装完就在那里，Syrup 不必要求他再去装 .NET SDK。
+        /// </summary>
+        internal const string CompilerZip = "syrup-net.zip";
+
+        internal enum PayloadKind
+        {
+            /// <summary>开头必须是 MZ：拼回来会被双击。</summary>
+            Exe,
+            /// <summary>开头必须是 PK：拼回来会被解开。</summary>
+            Zip
+        }
+
+        private struct PayloadItem
+        {
+            internal string Name;
+            internal PayloadKind Kind;
+
+            internal PayloadItem(string name, PayloadKind kind)
+            {
+                Name = name;
+                Kind = kind;
+            }
+        }
+
+        // 顺序就是日志的顺序，也是玩家读布置说明的顺序。
+        private static PayloadItem[] Items()
+        {
+            return new[]
+            {
+                new PayloadItem("Tonic.exe", PayloadKind.Exe),
+                new PayloadItem("Syrup.exe", PayloadKind.Exe),
+                new PayloadItem(CompilerZip, PayloadKind.Zip)
+            };
+        }
+
+        /// <summary>把源目录里的载荷切成数据段，写进出包目录。</summary>
         internal static void Pack(string sourceDir, string outDir, Action<string> say)
         {
             if (!Directory.Exists(sourceDir))
@@ -88,39 +128,49 @@ namespace Deployer
 
             Directory.CreateDirectory(outDir);
 
-            string[] names = { "Tonic.exe", "Syrup.exe" };
+            PayloadItem[] items = Items();
             int done = 0;
-            for (int i = 0; i < names.Length; i++)
+            for (int i = 0; i < items.Length; i++)
             {
-                string src = Path.Combine(sourceDir, names[i]);
+                string src = Path.Combine(sourceDir, items[i].Name);
                 if (!File.Exists(src))
                 {
-                    say("没有找到 " + names[i] + "，跳过。");
+                    say("没有找到 " + items[i].Name + "，跳过。");
                     continue;
                 }
 
                 try
                 {
-                    SplitOne(src, outDir, say);
+                    SplitOne(src, outDir, items[i].Kind, say);
                     done++;
                 }
                 catch (Exception e)
                 {
-                    say(names[i] + " 切分失败：" + e.Message);
+                    say(items[i].Name + " 切分失败：" + e.Message);
                 }
             }
 
             say("");
-            say("打包完成：" + done + " 个程序，输出到 " + outDir);
+            say("打包完成：" + done + " 个载荷，输出到 " + outDir);
         }
 
-        private static void SplitOne(string exePath, string outDir, Action<string> say)
+        private static void SplitOne(string path, string outDir, PayloadKind kind, Action<string> say)
         {
-            string stem = Path.GetFileNameWithoutExtension(exePath).ToLowerInvariant();
-            byte[] bytes = File.ReadAllBytes(exePath);
+            string stem = Path.GetFileNameWithoutExtension(path).ToLowerInvariant();
+            byte[] bytes = File.ReadAllBytes(path);
 
-            if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
-                throw new InvalidOperationException("开头不是 MZ，这不是一个 PE 文件");
+            // 开头对不上就当场拒绝：切一个不是它的东西进去，只会让玩家在
+            // 双击（exe）或者解压（zip）的时候才发现，而那时候已经找不回原因了。
+            if (kind == PayloadKind.Exe)
+            {
+                if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
+                    throw new InvalidOperationException("开头不是 MZ，这不是一个 PE 文件");
+            }
+            else
+            {
+                if (bytes.Length < 4 || bytes[0] != (byte)'P' || bytes[1] != (byte)'K')
+                    throw new InvalidOperationException("开头不是 PK，这不是一个 zip");
+            }
 
             int count = (bytes.Length + PartSize - 1) / PartSize;
             for (int i = 0; i < count; i++)
@@ -144,7 +194,81 @@ namespace Deployer
         /// </summary>
         internal static bool Restore(string fromDir, string toolsDir, string name, Action<string> say)
         {
-            if (string.IsNullOrEmpty(toolsDir)) return true;
+            byte[] content;
+            if (Assemble(fromDir, toolsDir, name, PayloadKind.Exe, say, out content)) return true;  // 段不全
+            if (content == null) return false;   // 已经是最新的，跳过
+
+            File.WriteAllBytes(Path.Combine(toolsDir, name), content);
+            say("从数据段重组了 tools\\" + name + "（" + content.Length + " 字节）。");
+            return false;
+        }
+
+        /// <summary>
+        /// 重组一个 zip 载荷，解开到 tools\&lt;名字&gt;\ 下。
+        ///
+        /// 编译器就是这么进来的：它是 14 个文件而不是一个 exe，
+        /// 所以只能整体打包、整体解开，不能像 Tonic / Syrup 那样拼回一个可双击的东西。
+        /// </summary>
+        internal static bool RestoreBundle(string fromDir, string toolsDir, string zipName, Action<string> say)
+        {
+            byte[] content;
+            if (Assemble(fromDir, toolsDir, zipName, PayloadKind.Zip, say, out content)) return true;  // 段不全
+            if (content == null) return false;
+
+            string folder = Path.GetFileNameWithoutExtension(zipName);
+            string dst = Path.Combine(toolsDir, folder);
+
+            // 目录已经在了就不重解：解压比比对贵得多，而这一份内容跟着版本走，
+            // 版本没变就没有理由再动玩家的磁盘。
+            if (Directory.Exists(dst))
+            {
+                say("tools\\" + folder + "\\ 已经在了，跳过。");
+                return false;
+            }
+
+            int count = 0;
+            try
+            {
+                Directory.CreateDirectory(dst);
+                using (System.IO.Compression.ZipArchive zip =
+                       new System.IO.Compression.ZipArchive(
+                           new System.IO.MemoryStream(content),
+                           System.IO.Compression.ZipArchiveMode.Read))
+                {
+                    foreach (System.IO.Compression.ZipArchiveEntry entry in zip.Entries)
+                    {
+                        if (string.IsNullOrEmpty(entry.Name)) continue;   // 目录条目，CreateDirectory 会建
+                        string target = Path.Combine(dst, entry.FullName);
+                        string parent = Path.GetDirectoryName(target);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+
+                        using (Stream from = entry.Open())
+                        using (FileStream to = File.Create(target))
+                            from.CopyTo(to);
+                        count++;
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                say("解不开 " + zipName + "：" + e.Message);
+                try { Directory.Delete(dst, true); } catch { }
+                return true;
+            }
+
+            say("从数据段解出了 tools\\" + folder + "\\（" + count + " 个文件）。");
+            return false;
+        }
+
+        /// <summary>
+        /// 找段、排序、拼起来、验开头。返回 false 表示成功（content 有值就是新内容，
+        /// content 为 null 表示已经是新的一份、不需要写）。返回 true 表示段不全之类。
+        /// </summary>
+        private static bool Assemble(string fromDir, string targetDir, string name, PayloadKind kind,
+            Action<string> say, out byte[] content)
+        {
+            content = null;
+            if (string.IsNullOrEmpty(targetDir)) return true;
 
             string stem = Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
             string[] parts;
@@ -164,33 +288,47 @@ namespace Deployer
             {
                 byte[] slice;
                 try { slice = File.ReadAllBytes(parts[i]); }
-                catch (Exception e)
+                catch (Exception ex)
                 {
-                    say("读不了 " + Path.GetFileName(parts[i]) + "：" + e.Message);
+                    say("读不了 " + Path.GetFileName(parts[i]) + "：" + ex.Message);
                     return true;
                 }
                 buffer.AddRange(slice);
             }
 
-            // 段丢了或者顺序错了，拼出来的东西不会是 exe。查开头的 MZ 很便宜，
-            // 而且把「装进去一个坏文件、等他双击才发现」换成「当场说段不全」——
+            // 段丢了或者顺序错了，拼出来的东西不会是它本该是的东西。查开头很便宜，
+            // 而且把「装进去一个坏文件、等他双击（或解压）才发现」换成「当场说段不全」——
             // 后者他能自己修。
-            if (buffer.Count < 2 || buffer[0] != (byte)'M' || buffer[1] != (byte)'Z')
+            byte[] bytes = buffer.ToArray();
+            if (kind == PayloadKind.Exe)
             {
-                say("拼出来的内容不像一个 exe（" + buffer.Count + " 字节，开头不是 MZ）—— 段可能不全。");
-                return true;
+                if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
+                {
+                    say("拼出来的内容不像一个 exe（" + bytes.Length + " 字节，开头不是 MZ）—— 段可能不全。");
+                    return true;
+                }
+            }
+            else
+            {
+                if (bytes.Length < 4 || bytes[0] != (byte)'P' || bytes[1] != (byte)'K')
+                {
+                    say("拼出来的内容不像一个 zip（" + bytes.Length + " 字节，开头不是 PK）—— 段可能不全。");
+                    return true;
+                }
             }
 
-            byte[] exe = buffer.ToArray();
-            string dst = Path.Combine(toolsDir, name);
-            if (File.Exists(dst) && new FileInfo(dst).Length == exe.Length)
+            // 「已经是最新的」只对单文件成立 —— 目录那种由 RestoreBundle 自己判。
+            if (kind == PayloadKind.Exe)
             {
-                say("tools\\" + name + " 已经是最新的，跳过。");
-                return false;
+                string dst = Path.Combine(targetDir, name);
+                if (File.Exists(dst) && new FileInfo(dst).Length == bytes.Length)
+                {
+                    say("tools\\" + name + " 已经是最新的，跳过。");
+                    return false;
+                }
             }
 
-            File.WriteAllBytes(dst, exe);
-            say("从 " + parts.Length + " 个数据段重组了 tools\\" + name + "（" + exe.Length + " 字节）。");
+            content = bytes;
             return false;
         }
 
@@ -245,11 +383,12 @@ namespace Deployer
             bool missing = false;
             missing |= Payload.Restore(here, tools, "Tonic.exe", say);
             missing |= Payload.Restore(here, tools, "Syrup.exe", say);
+            missing |= Payload.RestoreBundle(here, tools, Payload.CompilerZip, say);
 
             if (missing)
             {
                 say("");
-                say("有数据段没找齐。部署器要和 tonic.*.dat、syrup.*.dat 放在同一个文件夹里 ——");
+                say("有数据段没找齐。部署器要和 tonic.*.dat、syrup.*.dat、syrup-net.*.dat 放在同一个文件夹里 ——");
                 say("只拿了一个部署器是装不成的，请把整个压缩包解开再跑。");
             }
 

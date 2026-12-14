@@ -20,11 +20,14 @@ namespace Tonic
     }
 
     /// <summary>
-    /// Tonic：mods\ 的只读管理器。
+    /// Tonic：mods\ 的管理器。
     ///
     /// 【第一版只做三件事】列出来、读声明、标冲突。这三件全是只读的，做错了不会弄坏任何人的游戏 ——
     /// 而这个程序面对的是别人已经装好的游戏目录，它没有资格去改那里的文件。
-    /// 启用与禁用要等这三件稳了之后才谈：那时候才有资格动文件。
+    ///
+    /// 【现在多做的三件】启用/禁用、拖入安装、卸载。它们都改磁盘，所以每一条都守同一个规矩：
+    /// 改动只落在包自己那个目录里，或者只删它自己那个目录。跨包的东西（mods\ 本身、
+    /// 别人的包）一概不碰 —— 一个管理器把玩家的两个 mod 一起弄坏，比它什么都不做还糟。
     ///
     /// 【它一个目录都不建】定位不到游戏就直说，不猜，也不在下载目录里造一个 mods\。
     /// 建目录是部署器的事 —— 只有部署器能问出游戏在哪，也只有它知道自己被装到了什么地方。
@@ -36,8 +39,19 @@ namespace Tonic
         private readonly Label _summary = new Label();
         private readonly Button _reload = new Button();
         private readonly Button _openMods = new Button();
+        private readonly Button _toggle = new Button();
+        private readonly Button _uninstall = new Button();
+        private readonly ContextMenuStrip _menu = new ContextMenuStrip();
 
         private string _gameRoot;
+        private string _modsPath;
+
+        /// <summary>
+        /// 当前显示顺序。右键菜单的上下移改的是它，改完写回 mods\order.txt。
+        /// 存一份而不是每次重读磁盘：拖动与连点上下移时，中间状态必须立刻生效，
+        /// 否则第二次点击会基于一个还没写盘的世界去算。
+        /// </summary>
+        private List<ModManifest> _ordered = new List<ModManifest>();
 
         internal MainForm()
         {
@@ -45,6 +59,7 @@ namespace Tonic
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(880, 520);
             MinimumSize = new Size(660, 400);
+            AllowDrop = true;
 
             // 窗口图标从自己的 exe 上取，不再内嵌一份 PNG。
             // 三个程序共用 installer\art.ico 编进 PE，这里读回来的就是同一张图。
@@ -93,17 +108,67 @@ namespace Tonic
             _reload.Width = 84;
             _reload.Click += delegate { Reload(); };
 
+            // 顺序右起：打开文件夹、卸载、启用/禁用、刷新。
+            // 最右那个用得最多，最左那个删东西 —— 中间隔着一个按钮，
+            // 免得「打开文件夹」按偏一格变成了「卸载」。
+            _uninstall.Text = "卸载…";
+            _uninstall.Dock = DockStyle.Right;
+            _uninstall.Width = 84;
+            _uninstall.Enabled = false;
+            _uninstall.Click += delegate { UninstallSelected(); };
+
+            _toggle.Text = "禁用";
+            _toggle.Dock = DockStyle.Right;
+            _toggle.Width = 84;
+            _toggle.Enabled = false;
+            _toggle.Click += delegate { ToggleSelected(); };
+
             _summary.Dock = DockStyle.Fill;
             _summary.TextAlign = ContentAlignment.MiddleLeft;
 
             // Dock 的占位顺序跟添加顺序相反：先加的 Right 靠最右，Fill 最后加才吃剩下的。
             bottom.Controls.Add(_openMods);
+            bottom.Controls.Add(_uninstall);
+            bottom.Controls.Add(_toggle);
             bottom.Controls.Add(_reload);
             bottom.Controls.Add(_summary);
+
+            _list.SelectedIndexChanged += delegate { SyncButtons(); };
+
+            BuildMenu();
+            _list.ContextMenuStrip = _menu;
+
+            // 拖入安装：把一个装好的包目录、或者一个 zip 拖到窗口上。
+            DragEnter += delegate(object sender, DragEventArgs e)
+            {
+                e.Effect = CanAcceptDrop(e.Data) ? DragDropEffects.Copy : DragDropEffects.None;
+            };
+            DragDrop += delegate(object sender, DragEventArgs e) { AcceptDrop(e.Data); };
 
             Controls.Add(_list);
             Controls.Add(bottom);
             Controls.Add(_where);
+        }
+
+        /// <summary>
+        /// 选中项变了，按钮跟着变。
+        ///
+        /// 选中一个坏包（读不出清单的那行）时两个都不给用：坏包没有 Directory 可以动，
+        /// 而「禁用」一个读不出来的包没有意义 —— 它本来就不会被加载。
+        /// </summary>
+        private void SyncButtons()
+        {
+            ModManifest m = SelectedManifest();
+            bool usable = m != null && !string.IsNullOrEmpty(m.Directory);
+            _toggle.Enabled = usable;
+            _uninstall.Enabled = usable;
+            _toggle.Text = usable && m.Enabled ? "禁用" : "启用";
+        }
+
+        private ModManifest SelectedManifest()
+        {
+            if (_list.SelectedItems.Count == 0) return null;
+            return _list.SelectedItems[0].Tag as ModManifest;
         }
 
         /// <summary>
@@ -140,6 +205,7 @@ namespace Tonic
                 }
 
                 string modsPath = Community.ModsPath(_gameRoot);
+                _modsPath = modsPath;
                 if (!Directory.Exists(modsPath))
                 {
                     ShowNoModsFolder(modsPath);
@@ -162,6 +228,14 @@ namespace Tonic
 
             List<string> problems;
             List<ModManifest> mods = Community.ReadAll(_gameRoot, out problems);
+
+            // 按 mods\order.txt 排，再把结果记进 _ordered —— 右键的上移下移改的是它。
+            List<string> orderProblems;
+            List<string> order = ModManifest.ReadOrder(modsPath, out orderProblems);
+            List<string> unknownIds;
+            mods = ModManifest.ApplyOrder(mods, order, out unknownIds);
+            _ordered = mods;
+
             List<ModConflict> conflicts = ModManifest.FindConflicts(mods);
 
             // 一个包可能同时卷进好几处冲突，也可能一处都没有。
@@ -200,6 +274,20 @@ namespace Tonic
             int noManifest = CountWithoutManifest(modsPath);
             if (noManifest > 0)
                 text += "；另有 " + noManifest + " 个文件夹没有 " + ModManifest.ManifestName + "，不算包";
+
+            // order.txt 里写了却没有对应包的 id：多半是包被删了而文件没跟着改，
+            // 或者 id 拼错了。不说出来的后果是玩家改了半天顺序，发现某个包怎么也不动。
+            if (orderProblems.Count > 0)
+                text += "；" + ModManifest.OrderFileName + " 读不了（" + orderProblems[0] + "），现在按目录名排";
+            else if (unknownIds.Count > 0)
+                text += "；" + ModManifest.OrderFileName + " 里还写着 " + unknownIds.Count +
+                        " 个不存在的包（" + string.Join("、", unknownIds.ToArray()) + "）";
+
+            int disabledCount = 0;
+            for (int i = 0; i < mods.Count; i++) if (!mods[i].Enabled) disabledCount++;
+            if (disabledCount > 0) text += "；其中 " + disabledCount + " 个已禁用";
+
+            _summary.ForeColor = SystemColors.ControlText;
             _summary.Text = text;
 
             _reload.Enabled = true;
@@ -212,12 +300,15 @@ namespace Tonic
             row.SubItems.Add(m.Version ?? "");
             row.SubItems.Add(KindText(m.Kind));
             row.SubItems.Add(m.Targets.Count == 0 ? "（没有声明）" : string.Join("、", m.Targets.ToArray()));
-            row.SubItems.Add(StatusText(m.Id, conflicts));
+            row.SubItems.Add(StatusText(m, conflicts));
             row.Tag = m;
 
             // 橙色比红色轻：冲突说明两个包抢同一个东西，不一定谁坏了；
             // 红色留给读不出来的包，那个是真的需要处理。
-            if (conflicts != null && conflicts.Count > 0)
+            // 灰字留给禁用的包 —— 它没有坏、也没有抢，只是玩家自己关掉了。
+            if (!m.Enabled)
+                row.ForeColor = SystemColors.GrayText;
+            else if (conflicts != null && conflicts.Count > 0)
                 row.ForeColor = Color.DarkOrange;
 
             return row;
@@ -251,8 +342,13 @@ namespace Tonic
             }
         }
 
-        private static string StatusText(string id, List<ModConflict> conflicts)
+        private static string StatusText(ModManifest m, List<ModConflict> conflicts)
         {
+            // 禁用优先说。一个包既被禁用又和别人撞 target 时，玩家最先要知道的是
+            // 「它现在不生效」，冲突那件事在它被启用之后才有意义。
+            if (!m.Enabled) return "已禁用";
+
+            string id = m.Id;
             if (conflicts == null || conflicts.Count == 0) return "正常";
 
             ModConflict first = conflicts[0];
@@ -334,6 +430,77 @@ namespace Tonic
             }
         }
 
+        /// <summary>
+        /// 右键菜单。底部只有两个按钮的位置，而这里要做的事有六件 ——
+        /// 挤成一排的结果是每个都窄到看不清字，于是玩家去猜哪个是哪个。
+        /// </summary>
+        private void BuildMenu()
+        {
+            _menu.Items.Add("启用 / 禁用", null, delegate { ToggleSelected(); });
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add("上移（更早加载）", null, delegate { MoveSelected(-1); });
+            _menu.Items.Add("下移（更晚加载）", null, delegate { MoveSelected(1); });
+            _menu.Items.Add(new ToolStripSeparator());
+            _menu.Items.Add("打开文件夹", null, delegate { OpenSelected(); });
+            _menu.Items.Add("卸载…", null, delegate { UninstallSelected(); });
+
+            _menu.Opening += delegate
+            {
+                ModManifest m = SelectedManifest();
+                bool usable = m != null && !string.IsNullOrEmpty(m.Directory);
+                // 只读不出来的行（坏包）一个都不给用：它没有目录可动。
+                for (int i = 0; i < _menu.Items.Count; i++) _menu.Items[i].Enabled = usable;
+
+                if (!usable) return;
+
+                int index = _ordered.IndexOf(m);
+                _menu.Items[2].Enabled = index > 0;
+                _menu.Items[3].Enabled = index >= 0 && index < _ordered.Count - 1;
+                _menu.Items[0].Text = m.Enabled ? "禁用" : "启用";
+            };
+        }
+
+        /// <summary>
+        /// 把选中的包往上或往下挪一格，然后写回 mods\order.txt。
+        ///
+        /// 挪的是 _ordered 里的位置，不是表格行的位置 —— 表格是它渲染出来的结果。
+        /// 反过来做（先动行、再从行推数组）在坏包混在里面时会对不上：
+        /// 那些行没有 ModManifest，挪它们等于挪一个空位。
+        /// </summary>
+        private void MoveSelected(int delta)
+        {
+            ModManifest m = SelectedManifest();
+            if (m == null) return;
+
+            int index = _ordered.IndexOf(m);
+            if (index < 0) return;
+
+            int target = index + delta;
+            if (target < 0 || target >= _ordered.Count) return;
+
+            if (!m.Enabled)
+            {
+                SetHint("禁用的包不参与加载顺序，先启用它。");
+                return;
+            }
+
+            ModManifest other = _ordered[target];
+            _ordered[target] = m;
+            _ordered[index] = other;
+
+            string error;
+            if (!ModManifest.WriteOrder(_modsPath, _ordered, out error))
+            {
+                MessageBox.Show(this, error, "Tonic", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string keep = m.Id;
+            Reload();
+            Reselect(keep);
+            SetHint("已挪到第 " + (target + 1) + " 位（更" + (delta < 0 ? "早" : "晚") + "加载）：" + keep);
+        }
+
         /// <summary>双击一个包，打开它自己的文件夹 —— 看里面到底装了什么，是最常见的下一步。</summary>
         private void OpenSelected()
         {
@@ -344,6 +511,302 @@ namespace Tonic
 
             try { Process.Start("explorer.exe", "\"" + m.Directory + "\""); }
             catch { }
+        }
+
+        /// <summary>
+        /// 启用 / 禁用选中的包。
+        ///
+        /// 只写或删那个标记文件，包里的别的东西一概不碰 —— 所以反复开关不会改坏任何人的作品。
+        /// 改完整体重读一遍，而不是只改那一行的颜色：状态列还要重算冲突，
+        /// 而冲突是跨包的，手改一行必然和真实情况对不上。
+        /// </summary>
+        private void ToggleSelected()
+        {
+            ModManifest m = SelectedManifest();
+            if (m == null || string.IsNullOrEmpty(m.Directory)) return;
+
+            bool target = !m.Enabled;
+            string error;
+            if (!ModManifest.SetEnabled(m.Directory, target, out error))
+            {
+                // 返回 false 有两种意思：已经是要的状态（不是错），或者真出错了。
+                // 前者不该弹框 —— 玩家连点两下不该看到警告。
+                if (!string.IsNullOrEmpty(error))
+                {
+                    MessageBox.Show(this, error, "Tonic",
+                        MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                }
+                return;
+            }
+
+            string keep = m.Id;
+            Reload();
+            Reselect(keep);
+            SetHint((target ? "已启用：" : "已禁用：") + keep);
+        }
+
+        /// <summary>
+        /// 卸载选中的包。删的是这个包自己那个目录，别的一概不碰。
+        ///
+        /// 确认框里要写清「删掉整个文件夹」而不是「删掉这个 mod」——
+        /// 后者听起来像还能从别处恢复，而这里真的是把那些文件删了。
+        /// </summary>
+        private void UninstallSelected()
+        {
+            ModManifest m = SelectedManifest();
+            if (m == null || string.IsNullOrEmpty(m.Directory)) return;
+
+            if (!Directory.Exists(m.Directory))
+            {
+                SetHint("这个目录已经不在了：" + m.Directory);
+                Reload();
+                return;
+            }
+
+            DialogResult answer = MessageBox.Show(
+                this,
+                "要删掉这个包的整个文件夹吗？" + Environment.NewLine + Environment.NewLine +
+                m.Display() + Environment.NewLine +
+                m.Directory + Environment.NewLine + Environment.NewLine +
+                "里面的文件会被真正删除，不进回收站。" + Environment.NewLine +
+                "想留着以后再用的话，先自己备份一份。",
+                "卸载 " + m.Id,
+                MessageBoxButtons.OKCancel,
+                MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
+            if (answer != DialogResult.OK) return;
+
+            try
+            {
+                Directory.Delete(m.Directory, true);
+                SetHint("已删除：" + m.Id);
+            }
+            catch (Exception e)
+            {
+                MessageBox.Show(this, "删不掉：" + e.Message, "Tonic",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            Reload();
+        }
+
+        private void SetHint(string text)
+        {
+            _summary.ForeColor = Color.ForestGreen;
+            _summary.Text = text;
+        }
+
+        /// <summary>按 id 找回原来选中的那一条 —— 刷新之后选择不该跳走。</summary>
+        private void Reselect(string id)
+        {
+            if (string.IsNullOrEmpty(id)) return;
+            for (int i = 0; i < _list.Items.Count; i++)
+            {
+                ModManifest m = _list.Items[i].Tag as ModManifest;
+                if (m != null && string.Equals(m.Id, id, StringComparison.Ordinal))
+                {
+                    _list.Items[i].Selected = true;
+                    _list.Items[i].Focused = true;
+                    _list.EnsureVisible(i);
+                    return;
+                }
+            }
+        }
+
+        /// <summary>
+        /// 拖进来的东西能不能收。只认两样：一个带 mod.json 的目录，或者一个 zip。
+        ///
+        /// 别的都拒绝 —— 拖进来一张图就把它当包收下的后果，是玩家的 mods\ 里
+        /// 多出一个他不知道为什么在那里的文件夹。
+        /// </summary>
+        private bool CanAcceptDrop(IDataObject data)
+        {
+            if (data == null || string.IsNullOrEmpty(_modsPath)) return false;
+            if (!Directory.Exists(_modsPath)) return false;
+
+            string[] paths = GetDroppedPaths(data);
+            if (paths == null || paths.Length == 0) return false;
+
+            for (int i = 0; i < paths.Length; i++)
+            {
+                if (Directory.Exists(paths[i]))
+                {
+                    if (File.Exists(Path.Combine(paths[i], ModManifest.ManifestName))) return true;
+                }
+                else if (File.Exists(paths[i]))
+                {
+                    if (string.Equals(Path.GetExtension(paths[i]), ".zip", StringComparison.OrdinalIgnoreCase))
+                        return true;
+                }
+            }
+            return false;
+        }
+
+        private static string[] GetDroppedPaths(IDataObject data)
+        {
+            try
+            {
+                if (!data.GetDataPresent(DataFormats.FileDrop)) return null;
+                return data.GetData(DataFormats.FileDrop) as string[];
+            }
+            catch { return null; }
+        }
+
+        /// <summary>
+        /// 收下一个包：目录整个拷进 mods\，zip 解开到 mods\&lt;zip 名&gt;\。
+        ///
+        /// 先拷到临时目录、验过清单、再挪进 mods\ —— 顺序是这个功能的全部要害。
+        /// 直接写进 mods\ 的话，中途失败会留下一个读不出来的包，
+        /// 而玩家的第一反应是「这个 mod 有问题」，不是「拷贝被打断了」。
+        /// </summary>
+        private void AcceptDrop(IDataObject data)
+        {
+            string[] paths = GetDroppedPaths(data);
+            if (paths == null || paths.Length == 0) return;
+
+            int installed = 0;
+            List<string> failed = new List<string>();
+
+            for (int i = 0; i < paths.Length; i++)
+            {
+                try
+                {
+                    string error;
+                    if (InstallOne(paths[i], out error)) installed++;
+                    else failed.Add(Path.GetFileName(paths[i]) + "：" + error);
+                }
+                catch (Exception e)
+                {
+                    failed.Add(Path.GetFileName(paths[i]) + "：" + e.Message);
+                }
+            }
+
+            Reload();
+
+            if (failed.Count == 0)
+            {
+                SetHint(installed > 0 ? "装好了 " + installed + " 个包。" : "没有被收下的文件。");
+                return;
+            }
+
+            _summary.ForeColor = Color.Firebrick;
+            _summary.Text = installed + " 个装好了，" + failed.Count + " 个没收下";
+            MessageBox.Show(this, string.Join(Environment.NewLine, failed.ToArray()), "Tonic",
+                MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+
+        /// <summary>装一个东西，成功返回 true。error 是给人看的一句话。</summary>
+        private bool InstallOne(string path, out string error)
+        {
+            error = null;
+            if (Directory.Exists(path))
+                return InstallFromDirectory(path, out error);
+            if (File.Exists(path) && string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
+                return InstallFromZip(path, out error);
+
+            error = "既不是文件夹也不是 zip";
+            return false;
+        }
+
+        private bool InstallFromDirectory(string sourceDir, out string error)
+        {
+            error = null;
+
+            ModManifest probe;
+            string why;
+            if (!ModManifest.TryLoad(sourceDir, out probe, out why))
+            {
+                error = "这个文件夹里没有能读的 " + ModManifest.ManifestName + " —— " + why;
+                return false;
+            }
+
+            string target = Path.Combine(_modsPath, Path.GetFileName(sourceDir.TrimEnd(
+                Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
+
+            if (Directory.Exists(target))
+            {
+                error = target + " 已经有了，先自己处理掉那个再拖";
+                return false;
+            }
+
+            CopyDirectory(sourceDir, target);
+            return true;
+        }
+
+        private bool InstallFromZip(string zipPath, out string error)
+        {
+            error = null;
+            string name = Path.GetFileNameWithoutExtension(zipPath);
+            if (string.IsNullOrEmpty(name))
+            {
+                error = "zip 名字是空的";
+                return false;
+            }
+
+            string target = Path.Combine(_modsPath, name);
+            if (Directory.Exists(target))
+            {
+                error = target + " 已经有了，先自己处理掉那个再拖";
+                return false;
+            }
+
+            // 解到 mods\ 里一个带前缀的临时目录，验过清单再改名。
+            // 同一个卷内改目录名是原子的，所以玩家看到的要么什么都没有、要么是一个完整的包。
+            string staging = Path.Combine(_modsPath, ".tonic-staging-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(staging);
+                using (System.IO.Compression.ZipArchive zip =
+                       System.IO.Compression.ZipFile.OpenRead(zipPath))
+                {
+                    foreach (System.IO.Compression.ZipArchiveEntry entry in zip.Entries)
+                    {
+                        if (string.IsNullOrEmpty(entry.Name)) continue;   // 目录条目
+                        string dest = Path.Combine(staging, entry.FullName);
+                        string parent = Path.GetDirectoryName(dest);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        using (Stream from = entry.Open())
+                        using (FileStream to = File.Create(dest))
+                            from.CopyTo(to);
+                    }
+                }
+
+                ModManifest probe;
+                string why;
+                if (!ModManifest.TryLoad(staging, out probe, out why))
+                {
+                    error = "解开以后没有能读的 " + ModManifest.ManifestName + " —— " + why;
+                    return false;
+                }
+
+                Directory.Move(staging, target);
+                return true;
+            }
+            catch (Exception e)
+            {
+                error = e.Message;
+                return false;
+            }
+            finally
+            {
+                try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+            }
+        }
+
+        private static void CopyDirectory(string from, string to)
+        {
+            Directory.CreateDirectory(to);
+            string[] files = Directory.GetFiles(from);
+            for (int i = 0; i < files.Length; i++)
+            {
+                File.Copy(files[i], Path.Combine(to, Path.GetFileName(files[i])), true);
+            }
+            string[] dirs = Directory.GetDirectories(from);
+            for (int i = 0; i < dirs.Length; i++)
+            {
+                CopyDirectory(dirs[i], Path.Combine(to, Path.GetFileName(dirs[i])));
+            }
         }
     }
 }

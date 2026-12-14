@@ -10,7 +10,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.329</Version>
+    <Version>1.0.330</Version>
     <Product>Four Nights at the Burger Shop - Tonic</Product>
     <!-- 图标复用 installer\ 下那一份，不另存副本：三个 exe 必须长得一样。 -->
     <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
@@ -19,6 +19,12 @@
     <!-- 不生成 .exe.config。理由同 trainer：里面只有一句冗余的 supportedRuntime。 -->
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 拖入 zip 安装要用 ZipFile / ZipArchive；.NET Framework 自带，不会多出一个 dll。 -->
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="Tonic.cs" />

@@ -11,6 +11,53 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.330
+
+**Syrup became a real mod devkit, and Tonic became a real mod manager.**
+
+### Syrup: four tabs instead of one text box
+
+The previous version could only write a manifest. A mod is more than a manifest, so the author still had to leave the window four times: open the folder, copy the assets, find a compiler, zip the result. The window is now four tabs matching those four jobs.
+
+**Manifest** — the previous editor, unchanged, plus a package selector at the top of the window that all four tabs share. Choosing an existing package loads its manifest; choosing "new" does not clear the editor, because a half-written manifest must not disappear because someone clicked a dropdown.
+
+**Files** — what the package actually contains, with import and delete. The manifest is deliberately excluded from the list: it has its own tab, and mixing it in makes "how many assets does this package carry" impossible to count.
+
+**Compile** — C# source in, dll out. See below.
+
+**Export** — the whole package as a zip, placed beside the package directory rather than inside `mods\`. Anything inside `mods\` is read as a package, and a zip is not one; it would appear in "folders with no manifest" and make the player think their mods are broken.
+
+### The compiler ships with the tool
+
+A player should not have to install a .NET SDK to compile a mod. Two toolchains are now available, and the compile tab says which one is in use:
+
+- **Bundled Roslyn** — `Microsoft.Net.Compilers.Toolset` (net472), cut down from 24 MB to 14 files and 15 MB: C# only (Visual Basic dropped), 64-bit symbol reader only (arm64 and x86 dropped), and `csi` / `vbc` / `VBCSCompiler` / scripting assemblies / MSBuild tasks and `.targets` dropped, because we invoke `csc.exe` directly and never go through MSBuild.
+- **System `csc.exe`** — the one Windows already has. Zero extra files, but it is the pre-Roslyn generation and stops at C# 5: no string interpolation, no `?.`, no `nameof`.
+
+The bundled one takes priority. Only it is given `/langversion`, because passing that to the system one is a hard error that reads like the author typed the wrong version.
+
+References are taken entirely from the player's own game directory — `BepInEx\core\` and `Managed\` — so no game file is redistributed. Two constraints were measured rather than assumed: `Managed\netstandard.dll` must be passed as a bridge (without it, `System.Object` is reported as living in an unreferenced assembly), and `/nostdlib` must not be used (it makes `System.dll` and `System.Core.dll` each appear twice and hits a duplicate-reference error).
+
+### Tonic: enable/disable, load order, drag-install, uninstall
+
+**Enable/disable** is a marker file, `mods\<id>\.disabled`, not a rename and not a move. Renaming would make the manifest vanish, so the scanner would classify a package the player had just disabled as "a folder with no manifest" — they would think the package broke. Moving it elsewhere requires the manager to create a directory, and creating directories belongs to the installer and the deployer. The marker occupies neither side: the manifest is still read, the package is still recognised, and the author's `mod.json` is not touched, so disabling and re-enabling never corrupts it.
+
+Conflict detection now skips disabled packages. A disabled package is not loaded, so the targets it claimed are not claimed. Counting it would mean a player who just disabled the conflicting package still sees the conflict warning.
+
+**Load order** is `mods\order.txt`, one package id per line. Order is the machine's decision, not the author's: the same package can sit at different positions on two machines while the author's `mod.json` must be byte-identical on both. Packages not listed sort after the listed ones by folder name — a default of "not listed means not loaded" would let a freshly dropped package fail silently.
+
+**Drag-in install** accepts a folder with a manifest or a zip. A zip is unpacked into `mods\.tonic-staging-<guid>\`, validated, then renamed into place; a rename on the same volume is atomic, so the player sees either nothing or a complete package.
+
+**Uninstall** deletes the package's own directory and nothing else.
+
+### Fixed
+
+`Payload.Restore` and `RestoreBundle` returned `Assemble`'s success as failure, so all three payloads were skipped silently and `tools\` ended up holding only the install manifest — with no "segment not found" line in the log, because the failure was reported as success.
+
+### Version
+
+All artifacts at 1.0.330.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.329
 
 **The installer now carries every optional part, and the user picks which to write.**

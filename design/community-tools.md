@@ -29,6 +29,26 @@
 
 部署器读这些段、按序号拼回原样、再写进 `tools\`。切分与重组是部署器里的**同一个类**（`--pack` 出包，默认界面部署），段名约定只有一份，不会两边漂。
 
+### 第三种载荷：编译器
+
+Syrup 要能编出真 dll，而玩家不该为这件事去装 .NET SDK。所以包里还有第三种东西，它既不是程序也不能双击：
+
+`syrup-net.0.dat`、`syrup-net.1.dat`… —— 每一段都是同一个 zip 的切片，那个 zip 里是一份 **Roslyn 的 net472 版本**（`Microsoft.Net.Compilers.Toolset`），从 24 MB 削到 14 个文件 15 MB：只留 C#（去掉 VisualBasic）、只留 64 位的符号读取器（去掉 arm64 与 x86）、去掉 `csi` / `vbc` / `VBCSCompiler` / 脚本程序集 / MSBuild 任务与 `.targets` —— 我们直接调 `csc.exe`，根本不走 MSBuild。
+
+部署器把它解到 `tools\syrup-net\`。Syrup 从那里拿 `csc.exe`，引用一律取自**玩家自己的游戏目录**（`BepInEx\core\` 与 `Managed\`，含作桥的 `netstandard.dll`），所以分发包里没有任何游戏文件。
+
+两条编译链都留着：系统自带的 `csc.exe` 是 C# 5 的兜底（不用取、不用装，但没有字符串插值与 `?.`），`tools\syrup-net\` 这一份给现代 C#。哪一份在，Syrup 就说自己用的是哪一份。
+
+这条链是实测出来的，不是推的：把 14 个文件单独放进一个空目录，`csc.exe` 编出了一个用了字符串插值、`?.`、`nameof`、元组的插件；把 zip 切段、删掉原件、让部署器从段里解回来，再用解出来的那一份编同一个插件，产物一样。
+
+```
+tools\
+  Tonic.exe         ← tonic.*.dat 拼回来
+  Syrup.exe         ← syrup.*.dat 拼回来
+  syrup-net\        ← syrup-net.*.dat 解出来（csc.exe 与它的依赖）
+    csc.exe 等 14 个文件
+```
+
 部署器做五件事：定位游戏目录、建 `mods\`、`tools\` 与 `trainer\`、从数据段重组两个程序放进 `tools\`、写一份清单。清单让它可卸载、可修复，和主安装器用的是同一套思路。
 
 这样 Tonic 与 Syrup 自己**一个目录都不需要建**。

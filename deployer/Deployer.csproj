@@ -10,13 +10,19 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.329</Version>
+    <Version>1.0.330</Version>
     <Product>Four Nights at the Burger Shop - Community Tools Deployer</Product>
     <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
     <DebugType>none</DebugType>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!-- 解开 syrup-net.zip 要用 ZipArchive；它是 .NET Framework 自带的，
+         不会跟着 exe 一起复制到 dist（GAC 里已有），所以包里不会多出一个 dll。 -->
+    <Reference Include="System.IO.Compression" />
+  </ItemGroup>
 
   <ItemGroup>
     <Compile Include="Deployer.cs" />

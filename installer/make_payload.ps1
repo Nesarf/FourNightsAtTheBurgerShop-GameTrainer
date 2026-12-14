@@ -97,9 +97,10 @@ Copy-Item (Join-Path $root 'mods-readme.txt')    (Join-Path $modsDir    'README.
 Copy-Item (Join-Path $root 'trainer-readme.txt') (Join-Path $trainerDir 'README.txt') -Force
 
 # 社区工具（安装器里勾选才会解出来，见 Installer.cs 里那段 startsWith 判断）：
-#   tools\Tonic.exe     看已装的 mod —— 只读，不改 mods\ 里的任何东西
-#   tools\Syrup.exe     做一个新 mod 的骨架
+#   tools\Tonic.exe     看已装的 mod
+#   tools\Syrup.exe     mod 开发机
 #   tools\Deployer.exe  重新部署一次（包内分发的那个 exe，这里也留一份）
+#   tools\syrup-net\    Syrup 用的 C# 编译器（Roslyn 的 net472 版本，14 个文件）
 #
 # 【为什么这里是裸 exe，而 release 的 community-tools.zip 里是 .dat 段】
 # 分段是为了「没跑过部署器的人手上没有能双击的东西」；安装器装完就是已部署状态，
@@ -111,6 +112,28 @@ foreach ($t in @('Tonic.exe', 'Syrup.exe', 'Deployer.exe')) {
     if (-not (Test-Path -LiteralPath $src)) { throw "找不到 dist\$t —— 先构建 tonic / syrup / deployer" }
     Copy-Item -LiteralPath $src (Join-Path $toolsDir $t) -Force
 }
+
+# 编译器。装 Syrup 却不给编译器，等于给了他一个编不出 dll 的开发机 ——
+# 而那正是这个版本要解决的事，所以它跟 Syrup.exe 一起进，不做成单独选项。
+# 材料在 refs\roslyn（取料脚本 tools\fetch-roslyn.ps1 负责准备，15 MB 不进仓库）。
+$roslyn = Join-Path $build 'refs\roslyn'
+if (-not (Test-Path -LiteralPath (Join-Path $roslyn 'csc.exe'))) {
+    Write-Host '编译器还没取，先跑 tools/fetch-roslyn.ps1 ...'
+    & pwsh -NoProfile -File (Join-Path $build 'tools\fetch-roslyn.ps1')
+    if (-not (Test-Path -LiteralPath (Join-Path $roslyn 'csc.exe'))) {
+        throw '取不到编译器 —— Syrup 会编不出 dll，先跑 tools/fetch-roslyn.ps1'
+    }
+}
+$netDir = Join-Path $toolsDir 'syrup-net'
+New-Item -ItemType Directory -Path $netDir -Force | Out-Null
+# 逐个文件复制，不用 "*" 通配：-LiteralPath 不展开通配符，
+# 而这里每一步都要能对着盘上的真实文件核 —— 少一个 csc.exe 就是装了个编不出东西的 Syrup。
+foreach ($f in @(Get-ChildItem -LiteralPath $roslyn -File)) {
+    Copy-Item -LiteralPath $f.FullName -Destination (Join-Path $netDir $f.Name) -Force
+}
+$netFiles = @(Get-ChildItem -LiteralPath $netDir -File)
+$netMb = [math]::Round(($netFiles | Measure-Object Length -Sum).Sum / 1MB, 2)
+Write-Host "已并入编译器：tools\syrup-net\（$($netFiles.Count) 个文件，$netMb MB）"
 
 # 根目录只留一个入口：
 #   根\18-9L-6_ED-7-45-45_C-LS-Trainer.exe   ← launcher，沿用旧名字
