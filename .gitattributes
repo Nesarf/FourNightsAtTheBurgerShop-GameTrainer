@@ -1,0 +1,20 @@
+# `dist/` holds signed build products, and a signature covers the exact bytes.
+# Any end-of-line conversion on checkout or commit changes those bytes and the
+# signature stops matching, so the file must survive git untouched.
+#
+# Git would normally reach the same conclusion by itself: it looks for a NUL
+# byte and calls the file binary. That is a content heuristic, and a PE whose
+# odd bytes happen not to include a NUL would be treated as text. `binary` is a
+# statement rather than a guess, and it also turns off diffing for these files,
+# which is what a 45 MB installer wants anyway.
+dist/** binary
+
+*.exe binary
+*.dll binary
+*.zip binary
+*.7z binary
+*.ogg binary
+*.png binary
+*.ico binary
+*.i64 binary
+*.idb binary

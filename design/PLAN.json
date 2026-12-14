@@ -220,17 +220,20 @@
       "id": "community-tools",
       "title": "社区工具：Tonic（离线 mod 管理器）、Syrup（mod 开发机）与部署器",
       "scope": "capability",
-      "status": "open",
+      "status": "done",
       "parent": "plugin",
       "after": ["mod-contract"],
       "source": "design/community-tools.md",
-      "notes": "两者共享 mod-contract 那一层，所以 schema 必须和修改器留在同一个仓库：分到两个仓库，第一次有人只更新一边，规范就开始散。发布形态有两条路径：主安装器里的可勾选项，以及一个社区工具包（压缩包内含部署器 + Tonic + Syrup）。工具包不提供 portable 形态 —— 解压出来先跑部署器，由它定位游戏、建 mods\\ 与 tools\\、写清单；Tonic 与 Syrup 自己一个目录都不建。这样安排是因为只有部署器能问出游戏在哪，两个程序解压到下载目录里双击就跑会找不到游戏。部署器必须幂等：mods\\ 已存在就不动，README 已存在就不覆盖，重复执行产出与第一次相同。trainer\\ 不由部署器创建 —— 那是金手指那个产品的目录。三个程序都有源码了：tonic/、syrup/、deployer/。部署器自身兼做打包：--pack 把两个 exe 切成 .dat 段，默认界面从段重组，两件事在同一个类里，段名约定只有一份。",
+      "notes": "两者共享 mod-contract 那一层，所以 schema 必须和修改器留在同一个仓库：分到两个仓库，第一次有人只更新一边，规范就开始散。发布形态有两条路径：主安装器里的可勾选项，以及一个社区工具包（压缩包内含部署器 + Tonic + Syrup）。工具包不提供 portable 形态 —— 解压出来先跑部署器，由它定位游戏、建 mods\\ 与 tools\\、写清单；Tonic 与 Syrup 自己一个目录都不建。这样安排是因为只有部署器能问出游戏在哪，两个程序解压到下载目录里双击就跑会找不到游戏。部署器必须幂等：mods\\ 已存在就不动，README 已存在就不覆盖，重复执行产出与第一次相同。trainer\\ 不由部署器创建 —— 那是金手指那个产品的目录。部署器自身兼做打包：--pack 把 exe 与编译器等载荷切成 .dat 段，默认界面从段重组，两件事在同一个类里，段名约定只有一份。载荷有三种：exe（Tonic / Syrup）、zip（编译器）、以及社区工具包这个整体包；三种都走 Pack / SplitOne / Assemble，按首字节 MZ 或 PK 验类型，所以段拼错会在写盘之前被拦下。v1.0.330 起编译器跟着工具发：内置 Roslyn（Microsoft.Net.Compilers.Toolset net472，从 24 MB 削到 14 文件 15 MB），引用全部取自玩家自己的游戏目录，因此不分发任何游戏文件 —— 这是「Syrup 能编 mod」与「仓库里躺着游戏 dll」之间的那条界线。Tonic 的启用禁用用标记文件 mods\\<id>\\.disabled 而不是改名或搬走：改名会让清单消失、扫描把它归进「没有清单的文件夹」，搬走则要求管理器建目录，而建目录属于安装器与部署器。加载顺序写在 mods\\order.txt 而不是 mod.json 的 loadAfter：顺序是本机的决定，作者的清单在两人机器上必须逐字节相同。",
       "touches": [
         "tonic/",
         "syrup/",
         "deployer/",
+        "shared/ModManifest.cs",
         "shared/Community.cs",
-        "design/community-tools.md"
+        "design/community-tools.md",
+        "tools/fetch-roslyn.ps1",
+        "tools/make-community-pack.ps1"
       ],
       "verifiedBy": []
     }
