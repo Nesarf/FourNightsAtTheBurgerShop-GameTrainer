@@ -50,6 +50,7 @@ What appears in the game folder after installing:
 | `BepInEx\config\nesarf.burgershop.modder.cfg` | Settings file, shared by the editor and the in-game panel |
 | `数值修改器.exe` | The standalone editor (it can live in the game folder or anywhere else) |
 | `使用说明.md` | Documentation |
+| `tools/` | Community tools: Tonic (mods manager), Syrup (mod devkit), Deployer (redeploy) |
 | `burger-shop-mod.installed` | Install manifest (uninstall restores exactly from it) |
 
 The game's own files (`Four Nights at the Burger Shop.exe`, `*_Data\`, `four nights at the
@@ -97,6 +98,17 @@ The editor reads and writes that `.cfg` file — the same settings the panel edi
 > The first time, **launch the game once** before opening the editor — BepInEx only creates the `.cfg` on its first run.
 
 ---
+
+## 3a. After installing: Tonic and Syrup
+
+If "community tools" was ticked during installation, the game folder's `tools\` now holds two programs. Neither touches the game itself; they just make the `mods\` side of things easier to live with.
+
+**Tonic** (`tools\Tonic.exe`) manages packs that are already installed: it lists every folder under `mods\` that has a `mod.json`, in four groups — unreadable, missing a dependency, conflicting, normal; conflicts are orange, missing dependencies dark red. It can enable or disable (a `.disabled` marker, reversible at any time), adjust load order (written to `mods\order.txt`), install by dragging a folder or a zip onto the window, and uninstall (only removes that pack's own folder).
+There is also a command line: `Tonic.exe --install <dir or zip> [more…]`, which installs without opening a window and exits 0 / 1 / 2.
+
+**Syrup** (`tools\Syrup.exe`) is for people making mods: start a pack from a template, load an existing pack and edit its manifest, manage the files inside a pack, validate, compile a dll with the bundled Roslyn, export a zip. Command line: `Syrup.exe --validate <pack>`, `--compile <pack> [source.cs]`, `--export <pack> [target.zip]`.
+
+Neither program creates directories — if the game cannot be located it says so. Creating directories is the installer's and deployer's job.
 
 ## 4. What you can change
 

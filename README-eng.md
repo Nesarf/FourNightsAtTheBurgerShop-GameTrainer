@@ -253,7 +253,13 @@ hold these characters.
 | --- | --- |
 | `plugin/` | BepInEx plugin source (Harmony patches, in-game command channel, config guard, activity recorder) |
 | `trainer/` | source of the companion trainer `数值修改器.exe` (edits the config outside the game) |
+| `tools/` | Community tools: Tonic, Syrup, Deployer, and the compiler Syrup uses | You run them yourself |
 | `installer/` | installer source (installs BepInEx and the plugin into the game folder, single-file distribution) |
+| `tonic/` | Tonic: the mods manager (list, enable/disable, order, uninstall) |
+| `syrup/` | Syrup: the mod devkit (manifest, validate, compile, export) |
+| `deployer/` | Deployer: reassembles .dat segments back into runnable programs |
+| `launcher/` | the entry exe at the game folder root |
+| `shared/` | manifest reading and judges shared by the four programs |
 | `tools/` | debugging scripts (drive the game, snapshot the config, cross-check the logic) |
 | `dist/` | the compiled products |
 | `MANUAL.md` / `使用说明.md` | **the full manual** (features, parameters, troubleshooting), English / Chinese |
@@ -518,12 +524,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 Those three comments count the steps: download the exe and `SHA256SUMS.txt` into one directory · compute your own
 hash · compare it with the matching line in `SHA256SUMS.txt`, and if it is the same the file was not touched.
 
-The values for v1.0.337 are:
+The values for v1.0.338 are:
 
 ```
-18ba157c400e4f5ef6ebc929a4d3f445c9aa0ff73d4f7c3f3106565ecb3e275e  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-9896c96f35fc5f01c89847648f436583db93281cb8db3f8c395366463bd397ec  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-d9b0a3133258150baa5a73a0e7d1a76002210490e7e1ffe68b5b8be58b1983b1  18-9L-6_ED-7-45-45_C-LS.dll
+345ada2a10c6d172ed5d9a5236e7dedd58d246937ab2624c445f64d8ff3c532d  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+5ff9484634e0f941ddc98b23cbcd03eaacc6a71a76927037ce3ffee07de43d46  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+c10b299b3ff357b146f948c191f88c6394db456d0d5877a238952a6f88003fa3  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **If the checksum does not match, do not run it** — that means the file was modified on the way.

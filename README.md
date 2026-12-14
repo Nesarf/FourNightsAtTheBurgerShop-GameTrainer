@@ -237,7 +237,13 @@ Release 上那两个可执行文件仍是 ASCII 名，因为资产名放不下�
 | --- | --- |
 | `plugin/` | BepInEx 插件源码（Harmony 补丁、游戏内命令通道、配置守卫、活动记录器） |
 | `trainer/` | 配套修改器 `数值修改器.exe` 的源码（在游戏外改配置） |
+| `tools/` | 社区工具：Tonic、Syrup、Deployer 与 Syrup 用的编译器 | 你自己双击 |
 | `installer/` | 安装程序源码（把 BepInEx 与插件装进游戏目录，单文件分发） |
+| `tonic/` | Tonic：mods 管理器（列包、启用禁用、排序、卸载） |
+| `syrup/` | Syrup：mod 开发机（清单、验证、编译、导出） |
+| `deployer/` | 部署器：把 .dat 段重组回可运行的程序 |
+| `launcher/` | 游戏根目录那个入口 exe |
+| `shared/` | 上面几个程序共用的清单读取与判据 |
 | `tools/` | 调试用脚本（驱动游戏、快照配置、逻辑交叉检查） |
 | `dist/` | 编译好的成品 |
 | `使用说明.md` / `MANUAL.md` | **完整说明书**（功能、参数、排查），中 / 英 |
@@ -481,12 +487,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 # 3. 和 SHA256SUMS.txt 里的那行比，一样就没被动过
 ```
 
-v1.0.337 的值是：
+v1.0.338 的值是：
 
 ```
-18ba157c400e4f5ef6ebc929a4d3f445c9aa0ff73d4f7c3f3106565ecb3e275e  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-9896c96f35fc5f01c89847648f436583db93281cb8db3f8c395366463bd397ec  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-d9b0a3133258150baa5a73a0e7d1a76002210490e7e1ffe68b5b8be58b1983b1  18-9L-6_ED-7-45-45_C-LS.dll
+345ada2a10c6d172ed5d9a5236e7dedd58d246937ab2624c445f64d8ff3c532d  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+5ff9484634e0f941ddc98b23cbcd03eaacc6a71a76927037ce3ffee07de43d46  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+c10b299b3ff357b146f948c191f88c6394db456d0d5877a238952a6f88003fa3  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **校验和对不上就别运行**，那说明文件在中途被改过。

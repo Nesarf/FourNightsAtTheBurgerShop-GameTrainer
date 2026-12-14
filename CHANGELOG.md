@@ -11,6 +11,14 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.338
+
+**The manual now covers Tonic and Syrup; both READMEs now list `tools\` and the source folders.**
+
+v1.0.333–337 put the community tools under `tools\`, but the manual had no section about them — a player seeing `tools\Tonic.exe` and `tools\Syrup.exe` could not tell what they were. The "what gets installed" table now has a `tools\` row, and section 3 is followed by "3a. After installing: Tonic and Syrup", covering Tonic's judgment groups, enable/disable and ordering, Syrup's manifest, validation, compile and export, and both command lines.
+
+The README's "what is in here" table used to list only plugin / trainer / installer / tools; it now also lists tonic / syrup / deployer / launcher / shared, and the "what the game folder gains" table gains its `tools\` row. `KNOWN-ISSUES.md` was left alone — all three items need real play to move forward, and this change does not touch them.
+
 ## v1.0.337
 
 **Syrup names the references it cannot find, and stops hard-coding the `Managed\` folder name.**
