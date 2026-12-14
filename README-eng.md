@@ -518,12 +518,12 @@ Get-FileHash "18-9L-6_ED-7-45-45_C-LS-Installer.exe" -Algorithm SHA256
 Those three comments count the steps: download the exe and `SHA256SUMS.txt` into one directory · compute your own
 hash · compare it with the matching line in `SHA256SUMS.txt`, and if it is the same the file was not touched.
 
-The values for v1.0.335 are:
+The values for v1.0.336 are:
 
 ```
-8af952bec6a803fd97a3b5c64a9014184eb7f0858f38df12c9b9a9b9d7f2f55b  18-9L-6_ED-7-45-45_C-LS-Installer.exe
-51e5fda629d4003483a37f35ccadd052c06734f9cd2ba71e59545c4379c7eee2  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
-e73fde3842832892d772827ac230d015ceb2654fdc190d5c8ff6e42917276f97  18-9L-6_ED-7-45-45_C-LS.dll
+478d08aaa5bede19ce80aec86422e1c9e09c2b508c4b70c672f172b20b361714  18-9L-6_ED-7-45-45_C-LS-Installer.exe
+126069dc66b33e4bb0597ab7a8a69740ebd362e8647b9def0c9297cd3fddb358  18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+2bbfd9e5c246587cd3e9300debdc0facd3f7246c4d96883cc2b8ec2f1826c4a4  18-9L-6_ED-7-45-45_C-LS.dll
 ```
 
 **If the checksum does not match, do not run it** — that means the file was modified on the way.

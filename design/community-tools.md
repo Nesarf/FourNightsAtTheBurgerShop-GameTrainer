@@ -159,6 +159,8 @@ Tonic、Syrup、部署器**各自编版本**。它们改一个 bug 不该拉着�
 
 **主安装器里的可勾选项**：勾了就由安装器把三个程序一起装进 `tools\`。
 
+**安装器载荷是一份清单**：`installer\payload.manifest` 逐行写着「哪个文件、从哪来、放到哪」，`Deployer.exe --payload` 读它组装。取料那一步（下载 BepInEx、取编译器）仍留在 `make_payload.ps1` 里 —— 它要联网，而分发给玩家的程序不该带着下载能力。
+
 **社区工具包**：给已经装好修改器、后来才想做 mod 的人，不必为了两个小程序重跑三十八兆的安装器。压缩包里是部署器加两个程序。
 
 出包时用 `Deployer.exe --community <素材目录> --out dist\community-tools.zip` 一步做完：读素材目录（`Tonic.exe`、`Syrup.exe`、`Deployer.exe`，以及 `syrup-net\` 或一份现成的 `syrup-net.zip`），把它们切成数据段、把部署器自己放进包里，最后压成那个 zip。

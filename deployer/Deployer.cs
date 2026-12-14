@@ -26,6 +26,24 @@ namespace Deployer
                 return;
             }
 
+            // 安装程序载荷：--payload <清单> --out <zip> [--dist d] [--refs r] [--bepinex b] [--repo root]
+            // 清单描述载荷里有什么，这里只负责代入变量、复制、压包。
+            string payloadManifest = ArgValue(args, "--payload");
+            if (!string.IsNullOrEmpty(payloadManifest))
+            {
+                StringBuilder payloadLog = new StringBuilder();
+                try
+                {
+                    Payload.BuildPayload(payloadManifest, ArgValue(args, "--out"),
+                        ArgValue(args, "--dist"), ArgValue(args, "--refs"),
+                        ArgValue(args, "--bepinex"), ArgValue(args, "--repo"),
+                        line => payloadLog.AppendLine(line));
+                }
+                catch (Exception e) { payloadLog.AppendLine("中断了：" + e.Message); }
+                WriteLog(args, payloadLog);
+                return;
+            }
+
             // 打包模式：--pack <源目录> [--out <出包目录>] [--log <日志文件>]
             // 切分与重组都在 Payload 里，所以段名约定只有一份，不会两边漂。
             string packSource = ArgValue(args, "--pack");
@@ -288,6 +306,139 @@ namespace Deployer
             {
                 try { if (Directory.Exists(work)) Directory.Delete(work, true); } catch { }
             }
+        }
+
+        /// <summary>
+        /// 按清单组装安装程序载荷。
+        ///
+        /// 清单里是内容（哪个文件、从哪来、放到哪），执行器只负责代入变量、复制、压包。
+        /// 写成数据的好处是「这一版装进去的是什么」可以逐行核对，不必读一段过程代码。
+        ///
+        /// 【它不联网】BepInEx 的官方压缩包要下载并解好，那件事留在构建脚本里；一个分发给
+        /// 玩家的程序不该带着下载能力。清单里的 ${bepinex} 指向已经解好的那个目录。
+        /// </summary>
+        internal static void BuildPayload(string manifest, string outZip,
+            string dist, string refs, string bepinex, string repo, Action<string> say)
+        {
+            if (!File.Exists(manifest))
+            {
+                say("找不到清单：" + manifest);
+                return;
+            }
+            if (string.IsNullOrEmpty(outZip))
+            {
+                say("没说输出到哪里。用法：--payload <清单> --out <输出.zip>");
+                return;
+            }
+
+            string installer = Path.GetDirectoryName(Path.GetFullPath(manifest));
+            string root = string.IsNullOrEmpty(repo) ? installer : Path.GetFullPath(repo);
+
+            Dictionary<string, string> vars = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            vars["dist"] = string.IsNullOrEmpty(dist) ? Path.Combine(root, "dist") : Path.GetFullPath(dist);
+            vars["refs"] = string.IsNullOrEmpty(refs) ? Path.Combine(root, "refs") : Path.GetFullPath(refs);
+            vars["bepinex"] = string.IsNullOrEmpty(bepinex) ? null : Path.GetFullPath(bepinex);
+            vars["root"] = root;
+            vars["installer"] = installer;
+
+            string staging = Path.Combine(Path.GetTempPath(), "deployer-payload-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(staging);
+                string[] lines = File.ReadAllLines(manifest, Encoding.UTF8);
+                int files = 0;
+
+                for (int n = 0; n < lines.Length; n++)
+                {
+                    string line = lines[n].Trim();
+                    if (line.Length == 0 || line[0] == '#') continue;
+
+                    bool optional = line.EndsWith("?");
+                    if (optional) line = line.Substring(0, line.Length - 1).TrimEnd();
+
+                    string[] parts = line.Split(new char[] { ' ', '\t' }, 3, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length != 3)
+                    {
+                        say("清单第 " + (n + 1) + " 行读不懂：" + line);
+                        return;
+                    }
+
+                    string verb = parts[0].ToLowerInvariant();
+                    string from = Expand(parts[1], vars).Replace('/', Path.DirectorySeparatorChar);
+                    string to = Path.Combine(staging, Expand(parts[2], vars).Replace('/', Path.DirectorySeparatorChar));
+
+                    if (from.IndexOf("${") >= 0)
+                    {
+                        say("清单第 " + (n + 1) + " 行的变量没有值：" + parts[1]);
+                        return;
+                    }
+
+                    if (verb == "file")
+                    {
+                        if (!File.Exists(from))
+                        {
+                            if (optional) continue;
+                            say("缺文件：" + from);
+                            return;
+                        }
+                        string parent = Path.GetDirectoryName(to);
+                        if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                        File.Copy(from, to, true);
+                        files++;
+                    }
+                    else if (verb == "dir")
+                    {
+                        if (!Directory.Exists(from))
+                        {
+                            if (optional) continue;
+                            say("缺目录：" + from);
+                            return;
+                        }
+                        Directory.CreateDirectory(to);
+                        string[] inner = Directory.GetFiles(from, "*", SearchOption.AllDirectories);
+                        for (int k = 0; k < inner.Length; k++)
+                        {
+                            string rel = inner[k].Substring(from.Length).TrimStart(Path.DirectorySeparatorChar);
+                            string dest = Path.Combine(to, rel);
+                            string parent = Path.GetDirectoryName(dest);
+                            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
+                            File.Copy(inner[k], dest, true);
+                            files++;
+                        }
+                    }
+                    else
+                    {
+                        say("清单第 " + (n + 1) + " 行的动作不认识：" + parts[0]);
+                        return;
+                    }
+                }
+
+                if (File.Exists(outZip)) File.Delete(outZip);
+                System.IO.Compression.ZipFile.CreateFromDirectory(staging, outZip,
+                    System.IO.Compression.CompressionLevel.Optimal, false);
+
+                say("载荷已生成：" + outZip + "（" + (new FileInfo(outZip).Length / 1048576.0).ToString("0.00") + " MB）");
+                say("共 " + files + " 个文件");
+            }
+            catch (Exception e)
+            {
+                say("中断了：" + e.Message);
+            }
+            finally
+            {
+                try { if (Directory.Exists(staging)) Directory.Delete(staging, true); } catch { }
+            }
+        }
+
+        /// <summary>把 ${name} 换成值；没有值的变量留着，由调用点报出来。</summary>
+        private static string Expand(string text, Dictionary<string, string> vars)
+        {
+            foreach (KeyValuePair<string, string> kv in vars)
+            {
+                if (kv.Value == null) continue;
+                text = text.Replace("${" + kv.Key + "}", kv.Value);
+            }
+            return text;
         }
 
         private static int CountParts(string dir, string stem)

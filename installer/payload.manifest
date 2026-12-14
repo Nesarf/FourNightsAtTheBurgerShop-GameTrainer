@@ -1,0 +1,43 @@
+# 安装程序载荷的清单。
+#
+# 【为什么这里是数据而不是一段脚本】载荷里「有什么、从哪来、放到哪」是内容，不是过程；
+# 写成 ps1 的话，每次想知道「这版装进去的是什么」都得读一遍过程代码，而这些条目本身
+# 就是可以逐行核对的事实。执行器是 Deployer 的 --payload。
+#
+# 每行一条：<动作> <源> <目标>
+#   file  单个文件        dir   整棵目录（不含目标目录本身，内容直接放进 <目标>）
+# 行尾带 ? 表示「没有就跳过」。
+#
+# 变量由命令行给：${dist} ${refs} ${bepinex} ${root} ${installer}
+# 路径用 / 分隔，执行器自己转成平台分隔符。
+
+# BepInEx 包根：运行时本体与 doorstop 三件套
+dir   ${bepinex}/BepInEx                BepInEx
+file  ${bepinex}/winhttp.dll            winhttp.dll
+file  ${bepinex}/doorstop_config.ini    doorstop_config.ini
+file  ${bepinex}/.doorstop_version      .doorstop_version ?
+
+# 插件本体
+file  ${dist}/2×9+9L+6[ED]+7+2×45→1[C]+LS.dll   BepInEx/plugins/2×9+9L+6[ED]+7+2×45→1[C]+LS.dll
+
+# 出厂配置两份：活跃的那份，以及 default 预设读的参照
+file  ${installer}/ship-default.cfg     BepInEx/config/nesarf.burgershop.modder.cfg
+file  ${installer}/ship-default.cfg     BepInEx/config/nesarf.burgershop.modder.shipped.cfg
+
+# 说明书放根目录
+file  ${root}/使用说明.md               使用说明.md
+file  ${root}/MANUAL.md                 MANUAL.md
+
+# 两个分层文件夹：每个至少一份 README，否则压缩包里那个目录根本不存在
+file  ${installer}/mods-readme.txt      mods/README.txt
+file  ${installer}/trainer-readme.txt   trainer/README.txt
+
+# 社区工具：安装器里勾选才会解出来
+file  ${dist}/Tonic.exe                 tools/Tonic.exe
+file  ${dist}/Syrup.exe                 tools/Syrup.exe
+file  ${dist}/Deployer.exe              tools/Deployer.exe
+dir   ${refs}/roslyn                    tools/syrup-net
+
+# 根目录只留一个入口（launcher，沿用旧名字），修改器本体进 trainer\
+file  ${dist}/18-9L-6_ED-7-45-45_C-LS-Trainer.exe     trainer/18-9L-6_ED-7-45-45_C-LS-Trainer.exe
+file  ${dist}/BurgerShopLauncher.exe    18-9L-6_ED-7-45-45_C-LS-Trainer.exe

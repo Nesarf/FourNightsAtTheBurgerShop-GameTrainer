@@ -11,6 +11,26 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.336
+
+**The installer payload turned from a procedure into a manifest.**
+
+### The manifest
+
+`installer\payload.manifest` writes down what the payload holds, line by line: an action (`file` / `dir`), a source, a destination. `Deployer.exe --payload <manifest> --out <zip>` reads it, with `${dist}` `${refs}` `${bepinex}` `${root}` `${installer}` supplied on the command line. Asking "what goes into this build" is now reading a list instead of reading a ps1.
+
+### The script only fetches
+
+`installer\make_payload.ps1` shrank from 168 lines to 80: unpack BepInEx, fetch the compiler, then call the Deployer. Keeping the download in the script is deliberate — a program handed to players should not carry network fetching.
+
+### Equivalence
+
+The manifest-built payload was compared entry by entry with the old script's output: both have 47 entries, and neither has a file the other lacks. Size went from 8.12 MB to 7.88 MB, which is `ZipFile.CreateFromDirectory` compressing differently from `Compress-Archive`; the entry set is identical.
+
+### Version
+
+All six programs and the installer are at 1.0.336.0, signatures Valid.
+
 ## v1.0.335
 
 **Packing the community bundle moved from a script into the Deployer.**

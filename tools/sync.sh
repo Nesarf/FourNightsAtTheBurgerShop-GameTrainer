@@ -131,6 +131,7 @@ INSTALLER=(
   installer/Installer.cs
   installer/Installer.csproj
   installer/make_payload.ps1
+  installer/payload.manifest
   installer/fix_payload.py
   installer/mods-readme.txt
   installer/trainer-readme.txt
