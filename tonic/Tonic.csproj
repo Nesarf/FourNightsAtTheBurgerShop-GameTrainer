@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>Tonic</AssemblyName>
+    <RootNamespace>Tonic</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>..\dist\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>1.0.329</Version>
+    <Product>Four Nights at the Burger Shop - Tonic</Product>
+    <!-- 图标复用 installer\ 下那一份，不另存副本：三个 exe 必须长得一样。 -->
+    <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- 不生成 .exe.config。理由同 trainer：里面只有一句冗余的 supportedRuntime。 -->
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Tonic.cs" />
+    <!-- 与插件共用同一份清单读取器与目录定位。
+         各写一遍的结果是：先改的那边能跑，后改的那边安静地读错 ——
+         而 Tonic 读错的表现是「包全都不见了」，没有任何东西会报错。 -->
+    <Compile Include="..\shared\Community.cs" Link="Community.cs" />
+    <Compile Include="..\shared\ModManifest.cs" Link="ModManifest.cs" />
+  </ItemGroup>
+
+</Project>

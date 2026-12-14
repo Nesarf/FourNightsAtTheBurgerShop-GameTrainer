@@ -14,7 +14,7 @@
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <UseWindowsForms>true</UseWindowsForms>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
-    <Version>1.0.328</Version>
+    <Version>1.0.329</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
     <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
     <DebugType>none</DebugType>

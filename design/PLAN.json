@@ -1,6 +1,20 @@
 {
   "title": "汉堡店的四个夜晚数值修改器：目标网络（按形状分组，按 after 边排序）",
   "sections": ["units", "plan"],
+  "languagePlan": {
+    "core": {
+      "language": "csharp",
+      "root": "plugin/",
+      "why": "插件被 Unity 2022.1.24f1 的 Mono 运行时加载，BepInEx 只认 .NET 程序集。这不是偏好，是宿主决定的：换成任何别的语言，游戏就不会加载它。trainer 与安装程序也走 C#，但各自独立成 exe，不共享插件那一份程序集。"
+    },
+    "specialised": [
+      {
+        "language": "python",
+        "root": "tools/",
+        "why": "两个检查器要在没装 .NET SDK 的 CI runner 上跑，而它们读的是源码文本，不需要编译这个工程里的任何东西。用 C# 写检查器会把「检查」和「被检查的构建」绑成同一套依赖，那正是检查器要保持独立的原因。"
+      }
+    ]
+  },
   "goals": [
     {
       "id": "plugin",
@@ -186,19 +200,36 @@
       "verifiedBy": []
     },
     {
+      "id": "mod-contract",
+      "title": "社区 mod 清单契约：schema、读取器与对向校验",
+      "scope": "capability",
+      "status": "done",
+      "parent": null,
+      "after": [],
+      "source": "design/mod.schema.json；shared/ModManifest.cs；tools/schema_check.py",
+      "notes": "schema 整数是这份契约里唯一会被两边各自读到的数字：插件用 C# 读（为了在游戏里报冲突），校验器用 Python 读（为了在 CI 上不编译也能查）。两个读者独立写，所以任一边漂了都能被发现 —— 只留一个读者的话，schema 改成 2 而代码还认 1，表现是「包突然全都不认了」，而报错会指向 mod 作者。校验器同时管三件事：schema 本身自洽、JSON 的整数与 C# 的 SupportedSchema 相等、仓库里每份 mod.json 按 schema 过得去。extension 模板故意不写 targets，因为契约规定那由宿主探测后填入，手写等于让作者撒谎。",
+      "touches": [
+        "design/mod.schema.json",
+        "shared/ModManifest.cs",
+        "tools/schema_check.py",
+        "syrup/templates"
+      ],
+      "verifiedBy": ["tools/schema_check.py"]
+    },
+    {
       "id": "community-tools",
-      "title": "社区工具：Tonic（离线 mod 管理器）与 Syrup（mod 开发机）",
+      "title": "社区工具：Tonic（离线 mod 管理器）、Syrup（mod 开发机）与部署器",
       "scope": "capability",
       "status": "open",
       "parent": "plugin",
-      "after": [],
+      "after": ["mod-contract"],
       "source": "design/community-tools.md",
-      "notes": "两者共享 design/mod.schema.json，所以 schema 必须和修改器留在同一个仓库：分到两个仓库，第一次有人只更新一边，规范就开始散。发布形态有两条路径：主安装器里的可勾选项，以及一个社区工具包（压缩包内含部署器 + Tonic + Syrup）。工具包不提供 portable 形态 —— 解压出来先跑部署器，由它定位游戏、建 mods\\ 与 tools\\、写清单；Tonic 与 Syrup 自己一个目录都不建。这样安排是因为只有部署器能问出游戏在哪，两个程序解压到下载目录里双击就跑会找不到游戏。部署器必须幂等：mods\\ 已存在就不动，README 已存在就不覆盖，重复执行产出与第一次相同。trainer\\ 不由部署器创建 —— 那是金手指那个产品的目录。",
+      "notes": "两者共享 mod-contract 那一层，所以 schema 必须和修改器留在同一个仓库：分到两个仓库，第一次有人只更新一边，规范就开始散。发布形态有两条路径：主安装器里的可勾选项，以及一个社区工具包（压缩包内含部署器 + Tonic + Syrup）。工具包不提供 portable 形态 —— 解压出来先跑部署器，由它定位游戏、建 mods\\ 与 tools\\、写清单；Tonic 与 Syrup 自己一个目录都不建。这样安排是因为只有部署器能问出游戏在哪，两个程序解压到下载目录里双击就跑会找不到游戏。部署器必须幂等：mods\\ 已存在就不动，README 已存在就不覆盖，重复执行产出与第一次相同。trainer\\ 不由部署器创建 —— 那是金手指那个产品的目录。三个程序都有源码了：tonic/、syrup/、deployer/。部署器自身兼做打包：--pack 把两个 exe 切成 .dat 段，默认界面从段重组，两件事在同一个类里，段名约定只有一份。",
       "touches": [
         "tonic/",
         "syrup/",
-        "shared/",
-        "design/mod.schema.json",
+        "deployer/",
+        "shared/Community.cs",
         "design/community-tools.md"
       ],
       "verifiedBy": []

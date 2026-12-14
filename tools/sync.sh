@@ -94,7 +94,6 @@ CODE=(
   dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe
   dist/汉堡店修改器-安装程序.exe
   dist/汉堡店修改器-安装程序.exe.config
-  dist/卸载还原.ps1
 )
 
 # installer/: the two trees once held things the other did not (the release copy had

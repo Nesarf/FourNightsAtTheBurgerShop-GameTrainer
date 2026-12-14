@@ -22,7 +22,7 @@ Double-click **`汉堡店修改器-安装程序.exe`**:
 2. Click **Install**. It refuses to install while the game is running (`winhttp.dll` would be locked).
 3. To start playing right after installing, tick "Launch the game when done" in the bottom-left corner.
 
-**Uninstalling**: click "Uninstall and restore" in the same program, or run the bundled `卸载还原.ps1`.
+**Uninstalling**: click "Uninstall and restore" in the same program, or run the launcher in the game folder and click Uninstall.
 Uninstall removes exactly what the manifest written at install time lists, and **files that existed before the install are never touched** —
 so an existing BepInEx environment of your own will not be deleted by mistake.
 
@@ -49,7 +49,7 @@ What appears in the game folder after installing:
 | `BepInEx\plugins\2×9+9L+6[ED]+7+2×45→1[C]+LS.dll` | This mod's plugin (the core) |
 | `BepInEx\config\nesarf.burgershop.modder.cfg` | Settings file, shared by the editor and the in-game panel |
 | `数值修改器.exe` | The standalone editor (it can live in the game folder or anywhere else) |
-| `使用说明.md` / `卸载还原.ps1` | Documentation and the restore script |
+| `使用说明.md` | Documentation |
 | `burger-shop-mod.installed` | Install manifest (uninstall restores exactly from it) |
 
 The game's own files (`Four Nights at the Burger Shop.exe`, `*_Data\`, `four nights at the
@@ -1259,7 +1259,7 @@ The command-line equivalent:
 汉堡店修改器-安装程序.exe --uninstall "D:\...\Four Nights at the Burger Shop ..."
 ```
 
-**Or**: right-click `卸载还原.ps1` → Run with PowerShell (same manifest, same logic).
+**Or**: run the launcher in the game folder (`18-9L-6_ED-7-45-45_C-LS-Trainer.exe`) and click Uninstall (same manifest, same logic).
 
 If you have turned on 「解锁全部章节」, the progress is written to the registry. To clear the progress as well, delete this key:
 

@@ -156,7 +156,7 @@ namespace BurgerShopLocale
             // 译文按文件分组，key 与调用点一字不差。
 
             m["  · 也可以运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」在进游戏前改"] = "  - or run the Trainer exe to change values before launching";
-            m["  · 想还原就点「卸载还原」或运行「卸载还原.ps1」"] = "  - to restore, click Uninstall or run the restore script";
+            m["  · 想还原就点「卸载还原」或从根目录入口里卸载"] = "  - to restore, click Uninstall here or in the launcher in the game folder";
             m["  · 游戏里按 F9 打开数值面板"] = "  - press F9 in game to open the trainer panel";
             m["  装完启动游戏"] = "  Launch after install";
             m["# 安装时间 {0}"] = "# Installed at {0}";

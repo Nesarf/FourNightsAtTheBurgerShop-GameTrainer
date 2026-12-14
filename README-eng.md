@@ -576,7 +576,7 @@ Check in order:
 
 ### Restoring the vanilla game
 
-Use the installer's 「卸载还原」 ("uninstall and restore") button, or run `卸载还原.ps1` in the game folder.
+Use the installer's 「卸载还原」 ("uninstall and restore") button, or run the launcher in the game folder and click Uninstall.
 
 **It deletes precisely according to the install manifest**: only the files this install put there.
 It does not touch a BepInEx you already had, and it does not touch your saves or your configuration.

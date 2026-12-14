@@ -1,0 +1,481 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.IO;
+using System.Reflection;
+using System.Text;
+using System.Windows.Forms;
+using BurgerShopLocale;
+
+namespace Deployer
+{
+    internal static class Program
+    {
+        [STAThread]
+        private static void Main(string[] args)
+        {
+            // 打包模式：--pack <源目录> [--out <出包目录>] [--log <日志文件>]
+            // 切分与重组都在 Payload 里，所以段名约定只有一份，不会两边漂。
+            string packSource = ArgValue(args, "--pack");
+            if (!string.IsNullOrEmpty(packSource))
+            {
+                string outDir = ArgValue(args, "--out");
+                if (string.IsNullOrEmpty(outDir)) outDir = packSource;
+
+                StringBuilder packed = new StringBuilder();
+                try { Payload.Pack(packSource, outDir, line => packed.AppendLine(line)); }
+                catch (Exception e) { packed.AppendLine("中断了：" + e.Message); }
+                WriteLog(args, packed);
+                return;
+            }
+
+            // 部署模式：--root <游戏目录> [--log <日志文件>]
+            // 有它才能对同一个目录重复跑、比对两次结果 —— 幂等这条判据只能在脚本里验。
+            string root = ArgValue(args, "--root");
+            if (!string.IsNullOrEmpty(root))
+            {
+                StringBuilder sb = new StringBuilder();
+                try { Deploy.Run(root, line => sb.AppendLine(line)); }
+                catch (Exception e) { sb.AppendLine("中断了：" + e.Message); }
+                WriteLog(args, sb);
+                return;
+            }
+
+            Application.EnableVisualStyles();
+            Application.SetCompatibleTextRenderingDefault(false);
+            Application.Run(new MainForm());
+        }
+
+        private static void WriteLog(string[] args, StringBuilder sb)
+        {
+            string log = ArgValue(args, "--log");
+            if (string.IsNullOrEmpty(log)) return;
+            try { File.WriteAllText(log, sb.ToString(), new UTF8Encoding(false)); }
+            catch { }
+        }
+
+        private static string ArgValue(string[] args, string name)
+        {
+            if (args == null) return null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            }
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// 数据段的切分与重组。两件事放在同一个类里，是因为它们共用同一条段名约定 ——
+    /// 分到两个文件（或者一个脚本加一段代码）时，改一边忘另一边是迟早的事，
+    /// 而那种错表现为「部署器说找不到段」，玩家看不出是哪个环节错了。
+    ///
+    /// 约定：<小写 exe 名>.<序号>.dat，序号从 0 起，每段 64 KB，末段可短。
+    /// </summary>
+    internal static class Payload
+    {
+        internal const int PartSize = 65536;
+
+        /// <summary>把源目录里的 Tonic.exe / Syrup.exe 切成数据段，写进出包目录。</summary>
+        internal static void Pack(string sourceDir, string outDir, Action<string> say)
+        {
+            if (!Directory.Exists(sourceDir))
+            {
+                say("源目录不存在：" + sourceDir);
+                return;
+            }
+
+            Directory.CreateDirectory(outDir);
+
+            string[] names = { "Tonic.exe", "Syrup.exe" };
+            int done = 0;
+            for (int i = 0; i < names.Length; i++)
+            {
+                string src = Path.Combine(sourceDir, names[i]);
+                if (!File.Exists(src))
+                {
+                    say("没有找到 " + names[i] + "，跳过。");
+                    continue;
+                }
+
+                try
+                {
+                    SplitOne(src, outDir, say);
+                    done++;
+                }
+                catch (Exception e)
+                {
+                    say(names[i] + " 切分失败：" + e.Message);
+                }
+            }
+
+            say("");
+            say("打包完成：" + done + " 个程序，输出到 " + outDir);
+        }
+
+        private static void SplitOne(string exePath, string outDir, Action<string> say)
+        {
+            string stem = Path.GetFileNameWithoutExtension(exePath).ToLowerInvariant();
+            byte[] bytes = File.ReadAllBytes(exePath);
+
+            if (bytes.Length < 2 || bytes[0] != (byte)'M' || bytes[1] != (byte)'Z')
+                throw new InvalidOperationException("开头不是 MZ，这不是一个 PE 文件");
+
+            int count = (bytes.Length + PartSize - 1) / PartSize;
+            for (int i = 0; i < count; i++)
+            {
+                int offset = i * PartSize;
+                int len = Math.Min(PartSize, bytes.Length - offset);
+                byte[] slice = new byte[len];
+                Array.Copy(bytes, offset, slice, 0, len);
+                File.WriteAllBytes(Path.Combine(outDir, stem + "." + i + ".dat"), slice);
+                say("  " + stem + "." + i + ".dat  " + len + " 字节");
+            }
+
+            say(stem + "：" + bytes.Length.ToString("N0") + " 字节 → " + count + " 段");
+        }
+
+        /// <summary>
+        /// 从数据段重组一个程序放进 tools\。返回 true 表示段没找齐。
+        ///
+        /// 压缩包里没有能双击的 Tonic / Syrup，所以「没跑过部署器」在玩家手里
+        /// 是一个硬事实：他手上没有任何一个可执行文件。
+        /// </summary>
+        internal static bool Restore(string fromDir, string toolsDir, string name, Action<string> say)
+        {
+            if (string.IsNullOrEmpty(toolsDir)) return true;
+
+            string stem = Path.GetFileNameWithoutExtension(name).ToLowerInvariant();
+            string[] parts;
+            try { parts = Directory.GetFiles(fromDir, stem + ".*.dat", SearchOption.TopDirectoryOnly); }
+            catch { parts = new string[0]; }
+
+            if (parts.Length == 0)
+            {
+                say("没有找到 " + name + " 的数据段（" + stem + ".*.dat）。");
+                return true;
+            }
+
+            Array.Sort(parts, ComparePartIndex);
+
+            List<byte> buffer = new List<byte>();
+            for (int i = 0; i < parts.Length; i++)
+            {
+                byte[] slice;
+                try { slice = File.ReadAllBytes(parts[i]); }
+                catch (Exception e)
+                {
+                    say("读不了 " + Path.GetFileName(parts[i]) + "：" + e.Message);
+                    return true;
+                }
+                buffer.AddRange(slice);
+            }
+
+            // 段丢了或者顺序错了，拼出来的东西不会是 exe。查开头的 MZ 很便宜，
+            // 而且把「装进去一个坏文件、等他双击才发现」换成「当场说段不全」——
+            // 后者他能自己修。
+            if (buffer.Count < 2 || buffer[0] != (byte)'M' || buffer[1] != (byte)'Z')
+            {
+                say("拼出来的内容不像一个 exe（" + buffer.Count + " 字节，开头不是 MZ）—— 段可能不全。");
+                return true;
+            }
+
+            byte[] exe = buffer.ToArray();
+            string dst = Path.Combine(toolsDir, name);
+            if (File.Exists(dst) && new FileInfo(dst).Length == exe.Length)
+            {
+                say("tools\\" + name + " 已经是最新的，跳过。");
+                return false;
+            }
+
+            File.WriteAllBytes(dst, exe);
+            say("从 " + parts.Length + " 个数据段重组了 tools\\" + name + "（" + exe.Length + " 字节）。");
+            return false;
+        }
+
+        /// <summary>tonic.3.dat 里的 3。认不出数字的排到最后，不静默当成 0。</summary>
+        private static int PartIndexOf(string path)
+        {
+            string stem = Path.GetFileNameWithoutExtension(path);   // tonic.3
+            int dot = stem.LastIndexOf('.');
+            int n;
+            if (dot >= 0 && int.TryParse(stem.Substring(dot + 1), out n)) return n;
+            return int.MaxValue;
+        }
+
+        private static int ComparePartIndex(string a, string b)
+        {
+            return PartIndexOf(a).CompareTo(PartIndexOf(b));
+        }
+    }
+
+    /// <summary>
+    /// 部署的全部动作，只有这一份。界面和命令行都调它 ——
+    /// 两条路径各写一遍的结果是：图形界面装得好好的，脚本跑出来少一个目录，
+    /// 而那种差异没人会发现，因为没有哪一方会去比对另一方。
+    /// </summary>
+    internal static class Deploy
+    {
+        internal const string InstalledName = ".installed.txt";
+
+        internal static void Run(string root, Action<string> say)
+        {
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+            {
+                say("游戏目录无效：" + (root ?? "（空）"));
+                return;
+            }
+
+            say("游戏目录：" + root);
+            say("");
+
+            string mods = Community.ModsPath(root);
+            string tools = Community.ToolsPath(root);
+            string trainer = Community.TrainerPath(root);
+
+            MakeDir(mods, Community.ModsDir, say);
+            MakeDir(tools, Community.ToolsDir, say);
+            MakeDir(trainer, Community.TrainerDir, say);
+
+            WriteTrainerReadme(trainer, say);
+
+            say("");
+            string here = AppDomain.CurrentDomain.BaseDirectory;
+            bool missing = false;
+            missing |= Payload.Restore(here, tools, "Tonic.exe", say);
+            missing |= Payload.Restore(here, tools, "Syrup.exe", say);
+
+            if (missing)
+            {
+                say("");
+                say("有数据段没找齐。部署器要和 tonic.*.dat、syrup.*.dat 放在同一个文件夹里 ——");
+                say("只拿了一个部署器是装不成的，请把整个压缩包解开再跑。");
+            }
+
+            say("");
+            WriteManifest(tools, say);
+
+            say("");
+            if (ModderLooksInstalled(root))
+            {
+                say("检测到数值修改器，mods\\ 里的包会被它读。");
+            }
+            else
+            {
+                say("没有检测到数值修改器。");
+                say("所以 mods\\ 里的内容现在不会有程序去读 —— 装了 mod 也不会在游戏里看到变化。");
+                say("那两个工具照样能用：Tonic 能看、Syrup 能做，只是游戏里暂时没有东西接住它们。");
+            }
+
+            say("");
+            say("完成。可以再跑一次验证幂等 —— 第二次不该改动任何东西。");
+        }
+
+        private static void MakeDir(string path, string label, Action<string> say)
+        {
+            if (string.IsNullOrEmpty(path))
+            {
+                say(label + "\\ 的路径算不出来。");
+                return;
+            }
+
+            if (Directory.Exists(path))
+            {
+                say(label + "\\ 已经在了，不动它。");
+                return;
+            }
+
+            Directory.CreateDirectory(path);
+            say(label + "\\ 建好了。");
+        }
+
+        private static void WriteTrainerReadme(string trainerDir, Action<string> say)
+        {
+            if (string.IsNullOrEmpty(trainerDir)) return;
+
+            string path = Path.Combine(trainerDir, "README.txt");
+            if (File.Exists(path))
+            {
+                say("trainer\\README.txt 已经在了，不覆盖。");
+                return;
+            }
+
+            File.WriteAllText(path, Community.TrainerReadme, new UTF8Encoding(false));
+            say("写了 trainer\\README.txt。");
+        }
+
+        private static void WriteManifest(string toolsDir, Action<string> say)
+        {
+            if (string.IsNullOrEmpty(toolsDir)) return;
+
+            StringBuilder sb = new StringBuilder();
+            sb.AppendLine("装于：" + DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss"));
+            sb.AppendLine("版本：" + Version());
+            sb.AppendLine();
+            sb.AppendLine("tools\\Tonic.exe");
+            sb.AppendLine("tools\\Syrup.exe");
+            sb.AppendLine("trainer\\README.txt");
+            sb.AppendLine();
+            sb.AppendLine("这份清单是删除时的依据：这几样删掉就算卸载。");
+            sb.AppendLine("mods\\ 里是玩家自己的包，不要跟着一起删。");
+
+            File.WriteAllText(Path.Combine(toolsDir, InstalledName),
+                sb.ToString(), new UTF8Encoding(false));
+            say("写了 tools\\" + InstalledName + "。");
+        }
+
+        private static string Version()
+        {
+            try { return Assembly.GetExecutingAssembly().GetName().Version.ToString(3); }
+            catch { return "unknown"; }
+        }
+
+        /// <summary>
+        /// 粗判一下数值修改器在不在。只认文件名里的特征，不读配置、不碰插件。
+        /// 判错的代价是一句提示不准，不改任何东西 —— 所以宁可粗。
+        /// </summary>
+        private static bool ModderLooksInstalled(string root)
+        {
+            try
+            {
+                string plugins = Path.Combine(root, @"BepInEx\plugins");
+                if (!Directory.Exists(plugins)) return false;
+
+                string[] dlls = Directory.GetFiles(plugins, "*.dll", SearchOption.TopDirectoryOnly);
+                for (int i = 0; i < dlls.Length; i++)
+                {
+                    string name = Path.GetFileName(dlls[i]).ToLowerInvariant();
+                    if (name.Contains("burger") || name.Contains("[ed]")) return true;
+                }
+            }
+            catch { }
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 部署器：社区工具包里唯一有资格创建目录的程序。
+    ///
+    /// 【为什么是它】Tonic 与 Syrup 都从自己所在的位置推算游戏目录 ——
+    /// 那条路只有在它们已经被装进 游戏目录\tools\ 之后才成立。
+    /// 而部署器是从下载目录里被双击的那一个：它自己也不知道游戏在哪，
+    /// 所以它只能问（先看盘符根的标准目录名，问不出来就让用户点选）。
+    /// 这件事没有别的程序能做，所以建目录的活也只能归它。
+    ///
+    /// 【幂等】玩家很可能已经有 mods\（主安装器建的）。
+    /// 第二次跑必须只补缺的那部分：目录已存在就不动，README 已存在就不覆盖，
+    /// 程序已经是最新就跳过。否则「修复」会变成「破坏」。
+    /// </summary>
+    internal sealed class MainForm : Form
+    {
+        private readonly Label _where = new Label();
+        private readonly TextBox _log = new TextBox();
+        private readonly Button _browse = new Button();
+        private readonly Button _go = new Button();
+
+        private string _root;
+
+        internal MainForm()
+        {
+            Text = "部署器 —— Tonic 与 Syrup";
+            StartPosition = FormStartPosition.CenterScreen;
+            ClientSize = new Size(780, 540);
+            MinimumSize = new Size(620, 420);
+
+            try { Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
+            catch { }
+
+            BuildLayout();
+
+            _root = Community.FindGameRoot();
+            ShowRoot();
+        }
+
+        private void BuildLayout()
+        {
+            Panel head = new Panel();
+            head.Dock = DockStyle.Top;
+            head.Height = 58;
+            head.Padding = new Padding(14, 10, 14, 0);
+
+            _browse.Text = "浏览…";
+            _browse.Dock = DockStyle.Right;
+            _browse.Width = 90;
+            _browse.Click += delegate { PickFolder(); };
+
+            _where.Dock = DockStyle.Fill;
+            _where.TextAlign = ContentAlignment.MiddleLeft;
+            _where.AutoEllipsis = true;
+
+            head.Controls.Add(_browse);
+            head.Controls.Add(_where);
+
+            _log.Dock = DockStyle.Fill;
+            _log.Multiline = true;
+            _log.ReadOnly = true;
+            _log.ScrollBars = ScrollBars.Vertical;
+            _log.WordWrap = true;
+            _log.BackColor = Color.White;
+            _log.Font = new Font("Consolas", 9.5f);
+            _log.MaxLength = 0;
+
+            Panel bottom = new Panel();
+            bottom.Dock = DockStyle.Bottom;
+            bottom.Height = 52;
+            bottom.Padding = new Padding(14, 9, 14, 9);
+
+            _go.Text = "开始安装";
+            _go.Dock = DockStyle.Right;
+            _go.Width = 130;
+            _go.Click += delegate { Run(); };
+
+            bottom.Controls.Add(_go);
+
+            Controls.Add(_log);
+            Controls.Add(bottom);
+            Controls.Add(head);
+        }
+
+        private void PickFolder()
+        {
+            using (FolderBrowserDialog dlg = new FolderBrowserDialog())
+            {
+                dlg.Description = "选到 " + Community.GameExe + " 所在的那一层";
+                if (dlg.ShowDialog() != DialogResult.OK) return;
+                _root = dlg.SelectedPath;
+                ShowRoot();
+            }
+        }
+
+        private void ShowRoot()
+        {
+            if (string.IsNullOrEmpty(_root))
+            {
+                _where.ForeColor = Color.DarkOrange;
+                _where.Text = "没有自动找到游戏目录。点「浏览…」选一下。";
+                _go.Enabled = false;
+                return;
+            }
+
+            _where.ForeColor = SystemColors.ControlText;
+            _where.Text = "游戏目录：" + _root;
+            _go.Enabled = true;
+        }
+
+        private void Run()
+        {
+            _log.Clear();
+            _go.Enabled = false;
+            try { Deploy.Run(_root, Say); }
+            finally { _go.Enabled = true; }
+        }
+
+        private void Say(string line)
+        {
+            _log.AppendText(line + Environment.NewLine);
+            _log.SelectionStart = _log.TextLength;
+            _log.ScrollToCaret();
+        }
+    }
+}

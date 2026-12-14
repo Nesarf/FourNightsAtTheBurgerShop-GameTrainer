@@ -132,6 +132,20 @@ jobs:
           Copy-Item '使用说明.md'               'out/Manual-zh-CN.md'
           Copy-Item 'MANUAL.md'                  'out/Manual-en.md'
 
+          # [community tools, signed locally]
+          # Tonic / Syrup / Deployer are built here but NOT signed here, same as
+          # everything else in dist/. So this zip is the one produced by
+          # tools/make-community-pack.ps1 on the signing machine and synced in --
+          # never rebuilt by CI, because a CI-rebuilt zip would ship unsigned exes
+          # with a .zip that looks identical to the signed one.
+          # If it is missing, fail loudly: a release without it is a release where
+          # the community tools silently did not happen.
+          if (-not (Test-Path -LiteralPath 'dist/community-tools.zip')) {
+            Write-Host "::error::dist/community-tools.zip is missing - the community tools would be left out of the release"
+            exit 1
+          }
+          Copy-Item 'dist/community-tools.zip' 'out/community-tools.zip'
+
           # [list only what is in out/]
           # It used to walk dist/, but dist/ can hold older files downloaded back
           # from a previous artifact — v1.0.8 shipped v1.0.7 hashes that way, and
@@ -202,6 +216,7 @@ jobs:
             "out/18-9L-6_ED-7-45-45_C-LS.dll",
             'out/Manual-zh-CN.md',
             'out/Manual-en.md',
+            'out/community-tools.zip',
             'out/SHA256SUMS.txt'
           )
           gh release view $tag 2>$null

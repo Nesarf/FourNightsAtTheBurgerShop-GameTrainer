@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "template.preset-sample",
+  "name": "配置预设模板",
+  "version": "0.1.0",
+  "kind": "preset",
+  "author": "yourname",
+  "description": "一组配置值。装上之后合并进修改器的配置，键名见说明书。",
+  "targets": ["config:nesarf.burgershop.modder"]
+}

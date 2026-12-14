@@ -6,6 +6,7 @@ using BepInEx;
 using HarmonyLib;
 using UnityEngine;
 using BurgerShopModder.Api;
+using BurgerShopLocale;   // ModManifest：与安装程序、Tonic、Syrup 共用的清单定义
 
 namespace BurgerShopModder
 {
@@ -290,6 +291,8 @@ namespace BurgerShopModder
             {
                 _ecoCollisionAudited = true;
                 AuditPatchCollisions();
+                // 清单对账也放这里：到这一帧 dll 已经全部加载完，报告里点到的名字才对得上。
+                AuditManifests();
                 // 补丁全部挂完之后再扫 IL —— 这时候 Harmony 的补丁表才是完整的。
                 IlRiskCheck.Run();
             }
@@ -334,18 +337,7 @@ namespace BurgerShopModder
                 {
                     string[] files = Directory.GetFiles(dir, "*.dll", SearchOption.AllDirectories);
                     for (int i = 0; i < files.Length; i++)
-                    {
-                        try
-                        {
-                            Assembly asm = Assembly.LoadFrom(files[i]);
-                            CollectFromAssembly(asm, visited);
-                        }
-                        catch (BadImageFormatException) { /* 不是托管 dll，正常 */ }
-                        catch (Exception e)
-                        {
-                            EmitWarn("读不了 " + Path.GetFileName(files[i]) + "：" + e.GetType().Name);
-                        }
-                    }
+                        LoadExtensionFile(files[i], visited, "");
                 }
             }
             catch (Exception e)
@@ -357,25 +349,31 @@ namespace BurgerShopModder
             // 【为什么单独有一层】这是给 mod 作者的位置。放这里的 dll 不会被 BepInEx
             // 当成独立插件去启动，只由我们加载 —— 于是它不会跟主插件抢同一批游戏方法，
             // 也不会因为入口点相同而被 BepInEx 重复初始化。
-            // 只扫顶层：mods\ 下的子目录留给人自己整理，加载器不做递归猜测。
+            //
+            // 两种放法都认：
+            //   一、mods\ 顶层的 dll —— 1.0.328 及以前的老放法。改了会让已经装好的 mod 失效，
+            //       所以这一条不能删，它不是过渡期遗留而是长期支持的形状；
+            //   二、mods\<包名>\ 且该目录里有 mod.json —— design/mod.schema.json 规定的包形状。
+            //       包内 dll 允许再往下放（lib\、bin\ 之类），所以包内递归。
+            // 没有 mod.json 的子目录一律不碰：那是玩家自己整理素材或备份的地方，
+            // 猜进去就等于替人做主，而且猜错时的表现是「凭空多出一个扩展」，最难查。
             try
             {
                 string mods = ModsPath();
                 if (!string.IsNullOrEmpty(mods) && Directory.Exists(mods))
                 {
-                    string[] files = Directory.GetFiles(mods, "*.dll", SearchOption.TopDirectoryOnly);
-                    for (int i = 0; i < files.Length; i++)
+                    string[] topFiles = Directory.GetFiles(mods, "*.dll", SearchOption.TopDirectoryOnly);
+                    for (int i = 0; i < topFiles.Length; i++)
+                        LoadExtensionFile(topFiles[i], visited, "mods \\ ");
+
+                    string[] packages = Directory.GetDirectories(mods);
+                    for (int i = 0; i < packages.Length; i++)
                     {
-                        try
-                        {
-                            Assembly asm = Assembly.LoadFrom(files[i]);
-                            CollectFromAssembly(asm, visited);
-                        }
-                        catch (BadImageFormatException) { /* 不是托管 dll */ }
-                        catch (Exception e)
-                        {
-                            EmitWarn("读不了 mods \\ " + Path.GetFileName(files[i]) + "：" + e.GetType().Name);
-                        }
+                        if (!File.Exists(Path.Combine(packages[i], ModManifest.ManifestName))) continue;
+                        string where = "mods \\ " + Path.GetFileName(packages[i]) + " \\ ";
+                        string[] inner = Directory.GetFiles(packages[i], "*.dll", SearchOption.AllDirectories);
+                        for (int j = 0; j < inner.Length; j++)
+                            LoadExtensionFile(inner[j], visited, where);
                     }
                 }
             }
@@ -387,6 +385,60 @@ namespace BurgerShopModder
             if (Log != null)
                 Log.LogInfo(L.T("扩展") + "（" + phase + "）：" + L.T("新加载 ") + (_extensions.Count - before)
                     + L.T(" 个，累计 ") + _extensions.Count + L.T(" 个"));
+        }
+
+        /// <summary>
+        /// 加载一个 dll 并把里面的扩展收进来。两段扫描共用，所以警告前缀由调用方给。
+        ///
+        /// BadImageFormatException 静默跳过：目录里躺着别人放的原生 dll 是最常见不过的事，
+        /// 为它报一条警告只会让日志变吵，而吵的日志等于没有日志。
+        /// </summary>
+        private void LoadExtensionFile(string path, HashSet<Assembly> visited, string where)
+        {
+            try
+            {
+                Assembly asm = Assembly.LoadFrom(path);
+                CollectFromAssembly(asm, visited);
+            }
+            catch (BadImageFormatException) { /* 不是托管 dll，正常 */ }
+            catch (Exception e)
+            {
+                EmitWarn("读不了 " + where + Path.GetFileName(path) + "：" + e.GetType().Name);
+            }
+        }
+
+        /// <summary>
+        /// 读 mods\ 下每个包的清单，把读不了的写进日志，并把 targets 冲突报出来。
+        ///
+        /// 【为什么在插件里做】清单是三方共用的契约（插件、Tonic、Syrup），而插件是先看到玩家的那个。
+        /// 它不负责装包，只负责把「读不懂」翻译成一句人话 ——
+        /// 否则玩家看到的是一句「mod 没生效」，作者收到的是一份没有线索的报告。
+        ///
+        /// 【为什么冲突只报告不阻止】targets 相交是不是真的坏事，取决于两个包各自在做什么，
+        /// 这件事只有人能判断。插件替人判一次，判错的那次就是「明明能用却不让用」。
+        /// 报告出来、让 Tonic 去显示、让人自己决定 —— 这是分工。
+        /// </summary>
+        private void AuditManifests()
+        {
+            try
+            {
+                string mods = ModsPath();
+                if (string.IsNullOrEmpty(mods) || !Directory.Exists(mods)) return;
+
+                List<string> problems;
+                List<ModManifest> found = ModManifest.ScanDirectory(mods, out problems);
+                for (int i = 0; i < problems.Count; i++) EmitWarn("mod 清单：" + problems[i]);
+
+                List<ModConflict> conflicts = ModManifest.FindConflicts(found);
+                for (int i = 0; i < conflicts.Count; i++) EmitWarn("mod 冲突：" + conflicts[i].ToString());
+
+                if (Log != null)
+                    Log.LogInfo("mod 清单：" + found.Count + " 个包，" + conflicts.Count + " 处冲突");
+            }
+            catch (Exception e)
+            {
+                EmitWarn("读 mod 清单失败：" + e.GetType().Name + " " + e.Message);
+            }
         }
 
         private void CollectFromAssembly(Assembly asm, HashSet<Assembly> visited)

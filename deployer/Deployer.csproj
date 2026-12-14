@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>Deployer</AssemblyName>
+    <RootNamespace>Deployer</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>..\dist\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>1.0.329</Version>
+    <Product>Four Nights at the Burger Shop - Community Tools Deployer</Product>
+    <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Deployer.cs" />
+    <!-- 定位与目录名只写一份，Tonic、Syrup、trainer 用的是同一份 -->
+    <Compile Include="..\shared\Community.cs" Link="Community.cs" />
+    <Compile Include="..\shared\ModManifest.cs" Link="ModManifest.cs" />
+  </ItemGroup>
+
+</Project>

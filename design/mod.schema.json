@@ -5,7 +5,6 @@
   "description": "mods/<id>/mod.json 的格式定义。修改器、Tonic、Syrup 三方都读这一份。schema 整数变化才算破坏性改动；新增可选字段不算。",
   "type": "object",
   "required": ["schema", "id", "name", "version", "kind"],
-  "additionalProperties": false,
   "properties": {
     "schema": {
       "const": 1,

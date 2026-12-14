@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "template.asset-sample",
+  "name": "资源包模板",
+  "version": "0.1.0",
+  "kind": "asset",
+  "author": "yourname",
+  "description": "把这个文件改成你自己的：换了哪个资源、换成什么。列表里显示的就是这一行。",
+  "targets": ["asset:yourname/what-this-replaces"]
+}

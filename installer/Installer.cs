@@ -19,7 +19,7 @@ namespace BurgerShopInstaller
     {
         /// <summary>窗口标题。随界面语言走，所以是属性而不是 const。</summary>
         internal static string AppTitle { get { return Txt.T("汉堡店 数值修改器 · 安装程序"); } }
-        internal const string Version = "1.0.328";
+        internal const string Version = "1.0.329";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
 
         /// <summary>插件的 BepInPlugin GUID。用来识别"这个 dll 是我们的旧版"。</summary>
@@ -74,7 +74,7 @@ namespace BurgerShopInstaller
                             Environment.ExitCode = 2;
                             return;
                         }
-                        int n = Installer.Install(root, s => Console.WriteLine("  " + s.Percent + "%  " + s.Text));
+                        int n = Installer.Install(root, s => Console.WriteLine("  " + s.Percent + "%  " + s.Text), Installer.ParseComponents(args));
                         Console.WriteLine(Txt.T("安装完成，{0} 个文件：{1}", n, root));
                         Console.WriteLine(Txt.T("游戏里按 F9 打开数值面板；也可运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」预先设置。"));
                     }
@@ -294,6 +294,113 @@ namespace BurgerShopInstaller
             public int Percent;
         }
 
+        /// <summary>
+        /// 安装器里可选的一个组件。载荷里装的是全部组件，界面上勾哪个就释放哪个 ——
+        /// 一份安装器覆盖所有组合，而不是每个组合发一个 exe。
+        /// </summary>
+        internal sealed class Component
+        {
+            public string Id;
+            public string Title;
+            public string Detail;
+            /// <summary>载荷里属于本组件的顶层名字（zip 路径的第一段）。</summary>
+            public string[] Entries;
+            /// <summary>必需组件：界面上打勾且不能取消，也没法从命令行排除。</summary>
+            public bool Mandatory;
+            public bool DefaultOn;
+
+            public bool Owns(string zipPath)
+            {
+                int slash = zipPath.IndexOf('/');
+                string top = slash < 0 ? zipPath : zipPath.Substring(0, slash);
+                foreach (string n in Entries)
+                    if (string.Equals(n, top, StringComparison.OrdinalIgnoreCase)) return true;
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 【用方法而不是静态字段】静态字段的初始化会在类型第一次被碰时跑，
+        /// 那时 Txt 的表可能还没建好；一个异常就能让整个类型不可用。
+        /// 四个组件，每次新建的开销可以忽略。
+        /// </summary>
+        internal static IEnumerable<Component> AllComponents()
+        {
+            yield return new Component
+            {
+                Id = "core",
+                Title = Txt.T("修改器本体"),
+                Detail = Txt.T("BepInEx、插件与出厂配置。没有它，其余组件都不会工作。"),
+                Entries = new[] { "BepInEx", "winhttp.dll", "doorstop_config.ini", ".doorstop_version", "mods" },
+                Mandatory = true,
+                DefaultOn = true
+            };
+            yield return new Component
+            {
+                Id = "trainer",
+                Title = Txt.T("独立修改器"),
+                Detail = Txt.T("游戏目录的入口与 trainer\\ 里的本体。不启动游戏也能改数值。"),
+                Entries = new[] { "18-9L-6_ED-7-45-45_C-LS-Trainer.exe", "trainer" },
+                Mandatory = false,
+                DefaultOn = true
+            };
+            yield return new Component
+            {
+                Id = "manual",
+                Title = Txt.T("说明书"),
+                Detail = Txt.T("使用说明.md 与 MANUAL.md，两种语言各一份。"),
+                Entries = new[] { "使用说明.md", "MANUAL.md" },
+                Mandatory = false,
+                DefaultOn = true
+            };
+            yield return new Component
+            {
+                Id = "community",
+                Title = Txt.T("社区工具"),
+                Detail = Txt.T("Tonic 看已装的 mod，Syrup 做新 mod。面向写 mod 的人。"),
+                Entries = new[] { "tools" },
+                Mandatory = false,
+                DefaultOn = false
+            };
+        }
+
+        /// <summary>载荷里的这一条该不该解出来。</summary>
+        internal static bool IsWanted(string zipPath, HashSet<string> selected)
+        {
+            foreach (Component c in AllComponents())
+            {
+                if (!c.Owns(zipPath)) continue;
+                return c.Mandatory || (selected != null && selected.Contains(c.Id));
+            }
+            // 【没有组件认领的那一条：装】以后往载荷里加顶层文件而忘了在这里登记时，
+            // 宁可多装一个文件，也不要让它静默消失 —— 那种失败没人查得出来。
+            return true;
+        }
+
+        /// <summary>
+        /// 命令行的组件选择：--all 全都要，--only a,b 只要这些，都不给就按组件表的默认值。
+        /// 必需组件不必在这里加 —— IsWanted 会无条件放行它们。
+        /// </summary>
+        internal static HashSet<string> ParseComponents(string[] args)
+        {
+            var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            if (Array.IndexOf(args, "--all") >= 0)
+            {
+                foreach (Component c in AllComponents()) set.Add(c.Id);
+                return set;
+            }
+            int at = Array.IndexOf(args, "--only");
+            if (at >= 0 && at + 1 < args.Length)
+            {
+                foreach (string s in args[at + 1].Split(','))
+                    if (!string.IsNullOrWhiteSpace(s)) set.Add(s.Trim());
+                return set;
+            }
+            foreach (Component c in AllComponents())
+                if (c.DefaultOn) set.Add(c.Id);
+            return set;
+        }
+
         /// <summary>在常见位置找游戏根目录。</summary>
         internal static string LocateGame()
         {
@@ -503,7 +610,7 @@ namespace BurgerShopInstaller
             }
         }
 
-        internal static int Install(string root, Action<Step> report)
+        internal static int Install(string root, Action<Step> report, HashSet<string> selected)
         {
             // 【先清理旧版】**必须在解包之前** —— 否则装完才清，
             // 中途失败会留下两个插件同时在场的状态。
@@ -539,6 +646,11 @@ namespace BurgerShopInstaller
                             if (!string.IsNullOrEmpty(dest)) Directory.CreateDirectory(dest);
                             continue;
                         }
+
+                        // 【按组件表决定装不装】这一段必须在建目录之前：放到下面
+                        // existedBefore 那里时，Directory.CreateDirectory 已经把一个空目录
+                        // 建出来了 —— 文件数对，但用户看到一个里面什么都没有的文件夹。
+                        if (!IsWanted(e.FullName, selected)) continue;
 
                         string dir = Path.GetDirectoryName(dest);
                         if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
@@ -802,6 +914,9 @@ namespace BurgerShopInstaller
         private readonly Label _status = new Label();
         private readonly ProgressBar _bar = new ProgressBar();
         private readonly CheckBox _launch = new CheckBox();
+        // 组件勾选框：id → 控件。按 Installer.AllComponents() 动态生成，不逐个手写。
+        private readonly Dictionary<string, CheckBox> _componentBoxes
+            = new Dictionary<string, CheckBox>(StringComparer.OrdinalIgnoreCase);
         private bool _busy;
 
         private static readonly Color Ink = Color.FromArgb(28, 32, 44);
@@ -941,7 +1056,7 @@ namespace BurgerShopInstaller
             Controls.Add(_bar);
 
             _log.Location = new Point(22, 184);
-            _log.Size = new Size(574, 240);
+            _log.Size = new Size(574, 120);
             _log.Multiline = true;
             _log.ReadOnly = true;
             _log.ScrollBars = ScrollBars.Vertical;
@@ -949,6 +1064,27 @@ namespace BurgerShopInstaller
             _log.BorderStyle = BorderStyle.FixedSingle;
             _log.Font = new Font("Consolas", 8.5f);
             Controls.Add(_log);
+
+            // 【组件表驱动的勾选框】不逐个手写：AllComponents() 里加一项，这里就多一行。
+            // 必需组件打上勾并禁用 —— 取消不了，但也要让人看见自己装进去了什么。
+            var tips = new ToolTip();
+            int y = 312;
+            foreach (Installer.Component c in Installer.AllComponents())
+            {
+                var box = new CheckBox
+                {
+                    Text = c.Title,
+                    Location = new Point(22, y),
+                    Size = new Size(574, 24),
+                    Checked = c.DefaultOn,
+                    Enabled = !c.Mandatory,
+                    ForeColor = Color.FromArgb(90, 96, 112)
+                };
+                tips.SetToolTip(box, c.Mandatory ? Txt.T("{0}（必需）", c.Detail) : c.Detail);
+                _componentBoxes[c.Id] = box;
+                Controls.Add(box);
+                y += 26;
+            }
 
             // 底部一排按钮。验证通过之前「安装」是灰的 —— 缺游戏本体或
             // BepInEx 装了一半的时候硬装进去，插件也不会被加载。
@@ -1175,9 +1311,14 @@ namespace BurgerShopInstaller
             // 此时调 ReportProgress() 会抛 InvalidOperationException，
             // 用户看到的就是「此 BackgroundWorker 声明它不报告进度」。
             worker.WorkerReportsProgress = true;
+            // 勾选状态在 UI 线程读出来，worker 里只用这个副本 ——
+            // 在后台线程读控件会抛「跨线程操作无效」。
+            var selected = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var kv in _componentBoxes)
+                if (kv.Value.Checked) selected.Add(kv.Key);
             worker.DoWork += (s, e) =>
             {
-                Installer.Install(root, step => worker.ReportProgress(step.Percent, step.Text));
+                Installer.Install(root, step => worker.ReportProgress(step.Percent, step.Text), selected);
             };
             worker.ProgressChanged += (s, e) =>
             {
@@ -1198,7 +1339,9 @@ namespace BurgerShopInstaller
                 Log(Txt.T("(自然) 安装完成。"));
                 Log(Txt.T("  · 游戏里按 F9 打开数值面板"));
                 Log(Txt.T("  · 也可以运行「18-9L-6_ED-7-45-45_C-LS-Trainer.exe」在进游戏前改"));
-                Log(Txt.T("  · 想还原就点「卸载还原」或运行「卸载还原.ps1」"));
+                Log(Txt.T("  · 想还原就点「卸载还原」或从根目录入口里卸载"));
+                if (selected.Contains("community"))
+                    Log(Txt.T("  · 社区工具在 tools\\ 里：Tonic 看已装的 mod，Syrup 做新 mod"));
                 _status.Text = Txt.T("安装完成。");
                 _status.ForeColor = Color.FromArgb(60, 130, 90);
                 RefreshButtons();

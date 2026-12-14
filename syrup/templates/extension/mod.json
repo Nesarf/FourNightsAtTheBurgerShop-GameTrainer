@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "template.extension-sample",
+  "name": "扩展包模板",
+  "version": "0.1.0",
+  "kind": "extension",
+  "author": "yourname",
+  "description": "把编译好的 dll 放进这个目录。宿主加载后会自己探测它改了什么。"
+}

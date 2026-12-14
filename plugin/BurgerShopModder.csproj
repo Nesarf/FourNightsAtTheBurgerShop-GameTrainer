@@ -8,7 +8,7 @@
     <OutputPath>..\dist\</OutputPath>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
-    <Version>1.0.328</Version>
+    <Version>1.0.329</Version>
     <Product>Four Nights at the Burger Shop Numeric Modifier</Product>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <DebugType>none</DebugType>
@@ -28,6 +28,9 @@
     <Compile Include="Api\BurgerShopApi.cs" />
     <Compile Include="Api\BurgerShopHost.cs" />
     <Compile Include="Api\IlRiskCheck.cs" />
+    <!-- mod 清单格式（design/mod.schema.json 的代码化）。与安装程序、Tonic、Syrup 共用同一份源码：
+         这份定义只能有一份，各写各的迟早会对同一个包给出不同答案。 -->
+    <Compile Include="..\shared\ModManifest.cs" />
   </ItemGroup>
 
   <ItemGroup>

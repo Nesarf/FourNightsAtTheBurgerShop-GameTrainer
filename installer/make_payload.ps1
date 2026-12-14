@@ -73,11 +73,12 @@ Copy-Item (Join-Path $bepSrc 'BepInEx') $staging -Recurse -Force
 Copy-Item (Join-Path $bepSrc 'winhttp.dll')          $staging -Force
 Copy-Item (Join-Path $bepSrc 'doorstop_config.ini')  $staging -Force
 Copy-Item (Join-Path $bepSrc '.doorstop_version')    $staging -Force -ErrorAction SilentlyContinue
-# 编辑器 + 卸载脚本
+# 编辑器 + 说明书
 # 修改器没有 .exe.config：里面只有一句冗余的 supportedRuntime，构建时已关掉生成
 # （见 trainer/BurgerShopTrainer.csproj 的 GenerateSupportedRuntime）。
 # 【修改器本体不在这里】它进 trainer\，根目录只留一个入口，见下面那段。
-Copy-Item (Join-Path $dist '卸载还原.ps1')           $staging -Force
+# 【卸载脚本也不在这里】它的逻辑已经搬进 launcher —— 游戏目录里只该有 exe，
+# 不该有让用户右键「使用 PowerShell 运行」的文件。
 Copy-Item (Join-Path $build '使用说明.md')           $staging -Force
 Copy-Item (Join-Path $build 'MANUAL.md')              $staging -Force
 
@@ -94,6 +95,22 @@ New-Item -ItemType Directory -Path $modsDir    -Force | Out-Null
 New-Item -ItemType Directory -Path $trainerDir -Force | Out-Null
 Copy-Item (Join-Path $root 'mods-readme.txt')    (Join-Path $modsDir    'README.txt') -Force
 Copy-Item (Join-Path $root 'trainer-readme.txt') (Join-Path $trainerDir 'README.txt') -Force
+
+# 社区工具（安装器里勾选才会解出来，见 Installer.cs 里那段 startsWith 判断）：
+#   tools\Tonic.exe     看已装的 mod —— 只读，不改 mods\ 里的任何东西
+#   tools\Syrup.exe     做一个新 mod 的骨架
+#   tools\Deployer.exe  重新部署一次（包内分发的那个 exe，这里也留一份）
+#
+# 【为什么这里是裸 exe，而 release 的 community-tools.zip 里是 .dat 段】
+# 分段是为了「没跑过部署器的人手上没有能双击的东西」；安装器装完就是已部署状态，
+# 再套一层分段只多一步。两边同一个版本号，exe 由同一次构建产出。
+$toolsDir = Join-Path $staging 'tools'
+New-Item -ItemType Directory -Path $toolsDir -Force | Out-Null
+foreach ($t in @('Tonic.exe', 'Syrup.exe', 'Deployer.exe')) {
+    $src = Join-Path $dist $t
+    if (-not (Test-Path -LiteralPath $src)) { throw "找不到 dist\$t —— 先构建 tonic / syrup / deployer" }
+    Copy-Item -LiteralPath $src (Join-Path $toolsDir $t) -Force
+}
 
 # 根目录只留一个入口：
 #   根\18-9L-6_ED-7-45-45_C-LS-Trainer.exe   ← launcher，沿用旧名字

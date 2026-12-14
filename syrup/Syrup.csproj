@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net472</TargetFramework>
+    <AssemblyName>Syrup</AssemblyName>
+    <RootNamespace>Syrup</RootNamespace>
+    <LangVersion>7.3</LangVersion>
+    <OutputPath>..\dist\</OutputPath>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <Version>1.0.329</Version>
+    <Product>Four Nights at the Burger Shop - Syrup</Product>
+    <ApplicationIcon>..\installer\art.ico</ApplicationIcon>
+    <DebugType>none</DebugType>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <GenerateSupportedRuntime>false</GenerateSupportedRuntime>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="Syrup.cs" />
+    <!-- 与 Tonic、插件共用同一份清单读取器与目录定位。
+         三处各写一遍的结果是：谁的字段多一点、谁的 id 规则松一点，
+         而作者只会发现「同一个包在 Tonic 里能看、在游戏里不加载」。 -->
+    <Compile Include="..\shared\Community.cs" Link="Community.cs" />
+    <Compile Include="..\shared\ModManifest.cs" Link="ModManifest.cs" />
+  </ItemGroup>
+
+</Project>

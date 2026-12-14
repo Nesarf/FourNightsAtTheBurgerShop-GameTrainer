@@ -18,7 +18,6 @@ namespace BurgerShopTrainer
     /// </summary>
     internal static class Program
     {
-        internal const string GameFolderName = "Four Nights at the Burger Shop ～ハンバーガー食べながら食べられるミニゲーム～";
         internal const string GameExe = "Four Nights at the Burger Shop.exe";
         internal const string ConfigRelative = @"BepInEx\config\nesarf.burgershop.modder.cfg";
 
@@ -37,19 +36,11 @@ namespace BurgerShopTrainer
 
         internal static string FindGameRoot()
         {
-            // 1) 编辑器放在游戏目录里 → 直接用当前目录
-            if (File.Exists(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, GameExe)))
-                return AppDomain.CurrentDomain.BaseDirectory;
+            // 前两条在 shared/Community.cs 里 —— 部署器也要用它，所以只留一份。
+            // 这里只管第三条：弹窗问用户。那是界面上的事，不属于共用逻辑。
+            string found = BurgerShopLocale.Community.FindGameRoot();
+            if (!string.IsNullOrEmpty(found)) return found;
 
-            // 2) 放在 D:\ 之类的上级目录 → 找同名子目录
-            string[] roots = { "D:\\", "E:\\", "C:\\" };
-            foreach (string root in roots)
-            {
-                string p = Path.Combine(root, GameFolderName);
-                if (File.Exists(Path.Combine(p, GameExe))) return p;
-            }
-
-            // 3) 让用户自己指
             using (FolderBrowserDialog dlg = new FolderBrowserDialog())
             {
                 dlg.Description = Txt.T("请选择游戏根目录（里面有 {0}）", GameExe);

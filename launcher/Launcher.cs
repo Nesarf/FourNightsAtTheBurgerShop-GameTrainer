@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Text;
 using System.Windows.Forms;
 
 namespace BurgerShopLauncher
@@ -14,6 +15,10 @@ namespace BurgerShopLauncher
     /// 卸载脚本、说明书。用户要记住哪个是哪个。现在根目录只留这一个 exe，
     /// 它把其余的都列出来，点一下就走。
     ///
+    /// 【卸载为什么搬进来了】那个「卸载还原.ps1」已经不发了 —— 游戏目录里只该有 exe，
+    /// 不该有让用户右键「使用 PowerShell 运行」的文件。删除清单本身没变，
+    /// 变的只是执行者：以前起 powershell 跑脚本，现在就在这里删。
+    ///
     /// 【为什么沿用旧文件名】装进游戏目录时这个 exe 叫
     /// 18-9L-6_ED-7-45-45_C-LS-Trainer.exe —— 和改造之前修改器的名字一模一样。
     /// 已经建好的桌面快捷方式因此继续有效，指向的还是同一个路径，
@@ -22,11 +27,41 @@ namespace BurgerShopLauncher
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            // --uninstall <游戏目录> [--log <日志>]：命令行卸载，不弹窗、不问。
+            // 界面上那个按钮走的是同一份 RemoveModFilesAt —— 两条入口一份清单，
+            // 否则「按钮删掉的」和「脚本删掉的」迟早不一样。
+            string root = ArgValue(args, "--uninstall");
+            if (!string.IsNullOrEmpty(root))
+            {
+                StringBuilder sb = new StringBuilder();
+                try { sb.AppendLine(LauncherForm.RemoveModFilesAt(root)); }
+                catch (Exception e) { sb.AppendLine("中断了：" + e.Message); }
+
+                string log = ArgValue(args, "--log");
+                if (!string.IsNullOrEmpty(log))
+                {
+                    try { File.WriteAllText(log, sb.ToString(), new UTF8Encoding(false)); }
+                    catch { }
+                }
+                return;
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new LauncherForm());
+        }
+
+        private static string ArgValue(string[] args, string name)
+        {
+            if (args == null) return null;
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (string.Equals(args[i], name, StringComparison.OrdinalIgnoreCase))
+                    return args[i + 1];
+            }
+            return null;
         }
     }
 
@@ -34,7 +69,8 @@ namespace BurgerShopLauncher
     {
         private const string TrainerExeName = "18-9L-6_ED-7-45-45_C-LS-Trainer.exe";
         private const string InstallerExeName = "汉堡店修改器-安装程序.exe";
-        private const string UninstallScriptName = "卸载还原.ps1";
+        /// <summary>旧版本随包发过的卸载脚本。现在不发了，但升级上来的用户目录里可能还留着，卸载时顺手清掉。</summary>
+        private const string LegacyUninstallScript = "卸载还原.ps1";
         private const string ManualName = "使用说明.md";
 
         private readonly string _root;
@@ -163,33 +199,148 @@ namespace BurgerShopLauncher
 
         private void RunUninstall()
         {
-            string ps1 = Path.Combine(_root, UninstallScriptName);
-            if (!File.Exists(ps1))
-            {
-                MessageBox.Show(this,
-                    "找不到卸载脚本：" + Environment.NewLine + Environment.NewLine + ps1
-                    + Environment.NewLine + Environment.NewLine
-                    + "也可以从系统的「应用和功能」里卸载。",
-                    Text, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                return;
-            }
+            DialogResult confirm = MessageBox.Show(this,
+                "会删除 BepInEx 与插件，把游戏还原到安装修改器之前的状态。" + Environment.NewLine
+                + "游戏本体（exe、_Data、dlc）不会被改动。" + Environment.NewLine + Environment.NewLine
+                + "mods\\ 与 trainer\\ 里如果还有你自己的文件，那两个文件夹会保留。" + Environment.NewLine + Environment.NewLine
+                + "继续吗？",
+                Text, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2);
 
+            if (confirm != DialogResult.OK) return;
+
+            string report;
             try
             {
-                // -ExecutionPolicy Bypass：用户机器上的策略不该挡住一次本地的、自己装的脚本。
-                // -NoProfile：不加载用户的 profile，避免别人的函数改变脚本行为。
-                ProcessStartInfo psi = new ProcessStartInfo("powershell.exe");
-                psi.Arguments = "-NoProfile -ExecutionPolicy Bypass -File \"" + ps1 + "\"";
-                psi.WorkingDirectory = _root;
-                psi.UseShellExecute = true;
-                Process.Start(psi);
-                Close();
+                report = RemoveModFilesAt(_root);
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "启动卸载脚本失败：" + Environment.NewLine + ex.Message,
+                MessageBox.Show(this, "卸载过程中出错了：" + Environment.NewLine + ex.Message,
                     Text, MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
             }
+
+            MessageBox.Show(this, report, Text, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            Close();
+        }
+
+        /// <summary>
+        /// 删除修改器装进来的东西。这份清单与安装程序的「卸载还原」是同一份 ——
+        /// 两边各维护一份的结果是：一个删得干净、一个剩几个文件，而用户不知道信哪个。
+        ///
+        /// 【为什么是 static 且带 root】界面按钮和命令行 --uninstall 都调它。
+        /// 两条入口一份清单，才谈得上「按钮删的」就是「脚本删的」。
+        ///
+        /// 顺序是先备份再删：备份失败不挡卸载，但要说出来。
+        /// </summary>
+        internal static string RemoveModFilesAt(string root)
+        {
+            StringBuilder sb = new StringBuilder();
+
+            if (string.IsNullOrEmpty(root) || !Directory.Exists(root))
+            {
+                sb.AppendLine("游戏目录无效：" + (root ?? "（空）"));
+                return sb.ToString();
+            }
+
+            sb.AppendLine("游戏目录：" + root);
+            sb.AppendLine();
+
+            // 1) 先备份配置，便于日后想找回手感参数
+            string cfg = Path.Combine(root, @"BepInEx\config\nesarf.burgershop.modder.cfg");
+            if (File.Exists(cfg))
+            {
+                string backup = Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
+                    "burger-shop-mod-backup");
+                try
+                {
+                    Directory.CreateDirectory(backup);
+                    File.Copy(cfg, Path.Combine(backup, "nesarf.burgershop.modder.cfg"), true);
+                    sb.AppendLine("设置已备份到：" + backup);
+                    sb.AppendLine();
+                }
+                catch (Exception ex)
+                {
+                    sb.AppendLine("备份设置失败（继续卸载）：" + ex.Message);
+                    sb.AppendLine();
+                }
+            }
+
+            // 2) BepInEx 那一套。最后一项是旧版本留下的卸载脚本，顺手清掉。
+            string[] targets =
+            {
+                "BepInEx",
+                "winhttp.dll",
+                "doorstop_config.ini",
+                ".doorstop_version",
+                "changelog.txt",
+                "output_log.txt",
+                LegacyUninstallScript
+            };
+
+            int removed = 0;
+            for (int i = 0; i < targets.Length; i++)
+            {
+                string p = Path.Combine(root, targets[i]);
+                if (Directory.Exists(p))
+                {
+                    Directory.Delete(p, true);
+                    removed++;
+                    sb.AppendLine("已删除：" + targets[i]);
+                }
+                else if (File.Exists(p))
+                {
+                    File.Delete(p);
+                    removed++;
+                    sb.AppendLine("已删除：" + targets[i]);
+                }
+            }
+
+            // 3) 两个分层文件夹：只有「我们放的那份 README.txt」时才删。
+            //    里面还有别的文件，就说明用户或别人往里面放了东西 —— 整个跳过。
+            //    宁可留下一个空壳，也不要删掉别人写的 mod。
+            string[] layered = { "mods", "trainer" };
+            for (int i = 0; i < layered.Length; i++)
+            {
+                string p = Path.Combine(root, layered[i]);
+                if (!Directory.Exists(p)) continue;
+
+                bool onlyOurs = true;
+                foreach (string entry in Directory.GetFileSystemEntries(p))
+                {
+                    if (Path.GetFileName(entry) != "README.txt") { onlyOurs = false; break; }
+                }
+
+                if (onlyOurs)
+                {
+                    Directory.Delete(p, true);
+                    removed++;
+                    sb.AppendLine("已删除：" + layered[i]);
+                }
+                else
+                {
+                    sb.AppendLine("保留：" + layered[i] + "（里面还有别的文件）");
+                }
+            }
+
+            sb.AppendLine();
+            if (removed == 0)
+            {
+                sb.AppendLine("没有发现需要删除的内容，游戏已经是干净状态。");
+            }
+            else
+            {
+                sb.AppendLine("完成：游戏已还原到安装修改器之前的状态。");
+            }
+
+            sb.AppendLine();
+            sb.AppendLine("提示：若开启过「解锁全部章节」，进度在注册表");
+            sb.AppendLine(@"HKCU\Software\幻夢劇場シャルロッテ 下。");
+            sb.AppendLine("需要连它一起清掉的话手动删除即可，不删也不影响还原。");
+
+            return sb.ToString();
         }
 
         /// <summary>
