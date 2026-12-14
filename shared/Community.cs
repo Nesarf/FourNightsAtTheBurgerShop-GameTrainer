@@ -91,7 +91,32 @@ namespace BurgerShopLocale
             {
                 string p = Path.Combine(roots[i], KnownFolderName);
                 if (File.Exists(Path.Combine(p, GameExe))) return p;
+
+                // 发行版解压出来的目录名还带着版本尾巴（实测是 "…～ Ver. 1.2"），
+                // 拼死一个名字等于要求玩家别重命名，也等于每发一版就要改一次常量。
+                // 只认开头那一段，版本号留在目录名里没关系；认下来的目录里必须有游戏 exe，
+                // 所以同名但不是游戏的目录会被跳过，不会认错。
+                string byPrefix = FindByPrefix(roots[i]);
+                if (byPrefix != null) return byPrefix;
             }
+            return null;
+        }
+
+        /// <summary>
+        /// 在某个盘符根下按 KnownFolderName 开头找目录，要求目录里真有游戏 exe。
+        /// 找不到、或者盘不存在/不许列，都返回 null —— 这一层从不抛。
+        /// </summary>
+        private static string FindByPrefix(string driveRoot)
+        {
+            try
+            {
+                DirectoryInfo dir = new DirectoryInfo(driveRoot);
+                DirectoryInfo[] subs = dir.GetDirectories(KnownFolderName + "*");
+                for (int i = 0; i < subs.Length; i++)
+                    if (File.Exists(Path.Combine(subs[i].FullName, GameExe)))
+                        return subs[i].FullName;
+            }
+            catch { }
             return null;
         }
 
