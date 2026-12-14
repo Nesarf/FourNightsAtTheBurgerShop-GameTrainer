@@ -88,12 +88,37 @@ CODE=(
   trainer/BurgerShopTrainer.cs
   trainer/BurgerShopTrainer.csproj
   shared/Locale.cs
+  shared/ModManifest.cs
+  shared/Community.cs
+  deployer/Deployer.cs
+  deployer/Deployer.csproj
+  deployer/app.manifest
+  tonic/Tonic.cs
+  tonic/Tonic.csproj
+  tonic/app.manifest
+  syrup/Syrup.cs
+  syrup/Syrup.csproj
+  syrup/app.manifest
+  syrup/templates/asset/mod.json
+  syrup/templates/extension/mod.json
+  syrup/templates/preset/mod.json
+  launcher/Launcher.cs
+  launcher/BurgerShopLauncher.csproj
+  launcher/app.manifest
   tools/static-check.py
   tools/sync.sh
+  tools/schema_check.py
+  tools/fetch-roslyn.ps1
+  tools/make-community-pack.ps1
   dist/2×9+9L+6[ED]+7+2×45→1[C]+LS.dll
   dist/18-9L-6_ED-7-45-45_C-LS-Trainer.exe
   dist/汉堡店修改器-安装程序.exe
   dist/汉堡店修改器-安装程序.exe.config
+  dist/BurgerShopLauncher.exe
+  dist/Tonic.exe
+  dist/Syrup.exe
+  dist/Deployer.exe
+  dist/community-tools.zip
 )
 
 # installer/: the two trees once held things the other did not (the release copy had
@@ -107,6 +132,8 @@ INSTALLER=(
   installer/Installer.csproj
   installer/make_payload.ps1
   installer/fix_payload.py
+  installer/mods-readme.txt
+  installer/trainer-readme.txt
 )
 
 # Docs: release -> work
@@ -123,6 +150,8 @@ DOCS=(
   工程笔记.md
   ENGINEERING-NOTES.md
   design/PLAN.json
+  design/community-tools.md
+  design/mod.schema.json
   LICENSE
 )
 

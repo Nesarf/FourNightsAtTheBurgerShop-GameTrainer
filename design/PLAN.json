@@ -124,7 +124,7 @@
       "parent": null,
       "after": ["checker"],
       "source": "tools/sync.sh 文件头；ENGINEERING-NOTES.md 附录「两棵树同步规则」",
-      "notes": "方向不是单向的：代码与工具以工作副本为准（work → release），文档以发布树为准（release → work）。两个方向都曾经搞反过：反一次丢方法，反一次把本地路径漏进说明书。判据是 bash tools/sync.sh check，它必须报零差异。不要手工复制文件。",
+      "notes": "方向不是单向的：代码与工具以工作副本为准（work → release），文档以发布树为准（release → work）。两个方向都曾经搞反过：反一次丢方法，反一次把本地路径漏进说明书。判据是 bash tools/sync.sh check，它必须报零差异。v1.0.328 起编译与打包都搬到发布树（内置 Roslyn 与部署器打包在那边），工作副本不再自己编译，实际方向因此变成发布树 → 工作副本；v1.0.331 时工作副本还停在 1.0.328，而 sync.sh 的列表也没收社区工具那三套源码，check 报了一串差异。已把 deployer / tonic / syrup / launcher 与共享源码、四个新产物补进列表，并按发布树做了一次单向镜像，check 现在全 same。判据没变，变的是谁手里是最新的那份。",
       "touches": ["tools/sync.sh"],
       "verifiedBy": []
     },
