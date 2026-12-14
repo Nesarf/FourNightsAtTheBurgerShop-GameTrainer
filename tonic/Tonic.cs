@@ -238,6 +238,11 @@ namespace Tonic
 
             List<ModConflict> conflicts = ModManifest.FindConflicts(mods);
 
+            // 缺依赖：requires 写了本机没有任何包满足的 id。
+            // 这一条和冲突是两件事：冲突是两个包抢同一个 target，谁都没坏；
+            // 缺依赖是这个包一定跑不起来，所以它的行色比冲突重。
+            List<ModMissing> missing = ModManifest.FindMissingRequires(mods);
+
             // 一个包可能同时卷进好几处冲突，也可能一处都没有。
             // 先按 id 归好，填行时直接查 —— 否则每个包都要再扫一遍冲突表。
             Dictionary<string, List<ModConflict>> byId =
@@ -248,9 +253,18 @@ namespace Tonic
                 AddTo(byId, conflicts[i].SecondId, conflicts[i]);
             }
 
+            Dictionary<string, List<ModMissing>> missingById =
+                new Dictionary<string, List<ModMissing>>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < missing.Count; i++) AddMissingTo(missingById, missing[i].OwnerId, missing[i]);
+
             // 坏包排在最上面。一个列表如果坏包沉在底部，玩家看到「5 个包」就以为没事了，
             // 而坏包恰恰是唯一需要他动手去修的东西。
+            //
+            // 四组的顺序是「这个包还能不能跑」：读不出来的最前，其次是缺依赖，
+            // 再次是冲突，最后是正常。缺依赖排在冲突前面，因为它一定跑不起来，
+            // 而冲突的两个包可能相安无事 —— 玩家按这个顺序从上往下修，前一个修完再往下的才是真问题。
             List<ListViewItem> broken = new List<ListViewItem>();
+            List<ListViewItem> lacking = new List<ListViewItem>();
             List<ListViewItem> clashing = new List<ListViewItem>();
             List<ListViewItem> normal = new List<ListViewItem>();
 
@@ -261,16 +275,32 @@ namespace Tonic
             {
                 List<ModConflict> mine;
                 byId.TryGetValue(mods[i].Id, out mine);
-                ListViewItem row = Row(mods[i], mine);
-                if (mine != null && mine.Count > 0) clashing.Add(row);
+                List<ModMissing> lacks;
+                missingById.TryGetValue(mods[i].Id, out lacks);
+                ListViewItem row = Row(mods[i], mine, lacks);
+                if (lacks != null && lacks.Count > 0) lacking.Add(row);
+                else if (mine != null && mine.Count > 0) clashing.Add(row);
                 else normal.Add(row);
             }
 
             _list.Items.AddRange(broken.ToArray());
+            _list.Items.AddRange(lacking.ToArray());
             _list.Items.AddRange(clashing.ToArray());
             _list.Items.AddRange(normal.ToArray());
 
             string text = Community.Summarize(mods.Count, conflicts.Count, problems.Count);
+
+            // 缺依赖单独说一句。不说的话，玩家看到的是「3 个包，0 处冲突」，
+            // 然后去游戏里发现有一个包什么都没做，而在 Tonic 里它看起来完全正常。
+            int lackingCount = 0;
+            for (int i = 0; i < mods.Count; i++)
+            {
+                List<ModMissing> mine;
+                if (missingById.TryGetValue(mods[i].Id, out mine) && mine != null && mine.Count > 0) lackingCount++;
+            }
+            if (lackingCount > 0)
+                text += "；" + lackingCount + " 个包缺依赖（" + missing[0].MissingId + " 等）";
+
             int noManifest = CountWithoutManifest(modsPath);
             if (noManifest > 0)
                 text += "；另有 " + noManifest + " 个文件夹没有 " + ModManifest.ManifestName + "，不算包";
@@ -293,21 +323,24 @@ namespace Tonic
             _reload.Enabled = true;
         }
 
-        private static ListViewItem Row(ModManifest m, List<ModConflict> conflicts)
+        private static ListViewItem Row(ModManifest m, List<ModConflict> conflicts, List<ModMissing> lacks)
         {
             ListViewItem row = new ListViewItem(Path.GetFileName(m.Directory ?? ""));
             row.SubItems.Add(m.Name ?? "");
             row.SubItems.Add(m.Version ?? "");
             row.SubItems.Add(KindText(m.Kind));
             row.SubItems.Add(m.Targets.Count == 0 ? "（没有声明）" : string.Join("、", m.Targets.ToArray()));
-            row.SubItems.Add(StatusText(m, conflicts));
+            row.SubItems.Add(StatusText(m, conflicts, lacks));
             row.Tag = m;
 
-            // 橙色比红色轻：冲突说明两个包抢同一个东西，不一定谁坏了；
-            // 红色留给读不出来的包，那个是真的需要处理。
-            // 灰字留给禁用的包 —— 它没有坏、也没有抢，只是玩家自己关掉了。
+            // 三种行色的轻重按「这个包还能不能跑」排：
+            // 灰是玩家自己关掉的，他不需要做什么；橙是抢了同一个 target，可能相安无事；
+            // Crimson 是缺依赖，那个包一定跑不起来 —— 比冲突重，比读不出来轻。
+            // Firebrick 留给读不出来的包，那个连清单都没有。
             if (!m.Enabled)
                 row.ForeColor = SystemColors.GrayText;
+            else if (lacks != null && lacks.Count > 0)
+                row.ForeColor = Color.Crimson;
             else if (conflicts != null && conflicts.Count > 0)
                 row.ForeColor = Color.DarkOrange;
 
@@ -342,11 +375,19 @@ namespace Tonic
             }
         }
 
-        private static string StatusText(ModManifest m, List<ModConflict> conflicts)
+        private static string StatusText(ModManifest m, List<ModConflict> conflicts, List<ModMissing> lacks)
         {
-            // 禁用优先说。一个包既被禁用又和别人撞 target 时，玩家最先要知道的是
-            // 「它现在不生效」，冲突那件事在它被启用之后才有意义。
+            // 顺序是「这个包还能不能跑」：不能跑的最先说。
+            // 禁用排在最前，因为那是玩家自己按的，他多半正想知道自己关了哪些。
             if (!m.Enabled) return "已禁用";
+
+            // 缺依赖排在冲突前面：缺依赖的包一定跑不起来，冲突的两个包可能相安无事。
+            // 把冲突排在前面，玩家会先去调顺序，而真正该做的是去装那个缺的包。
+            if (lacks != null && lacks.Count > 0)
+            {
+                if (lacks.Count == 1) return "缺依赖：" + lacks[0].MissingId;
+                return "缺 " + lacks.Count + " 个依赖：" + lacks[0].MissingId + " 等";
+            }
 
             string id = m.Id;
             if (conflicts == null || conflicts.Count == 0) return "正常";
@@ -359,6 +400,17 @@ namespace Tonic
             if (conflicts.Count == 1)
                 return "与 " + other + " 冲突（" + first.Target + "）";
             return "与 " + other + " 等冲突（" + conflicts.Count + " 处）";
+        }
+
+        private static void AddMissingTo(Dictionary<string, List<ModMissing>> map, string id, ModMissing m)
+        {
+            List<ModMissing> list;
+            if (!map.TryGetValue(id, out list))
+            {
+                list = new List<ModMissing>();
+                map[id] = list;
+            }
+            list.Add(m);
         }
 
         private static void AddTo(Dictionary<string, List<ModConflict>> map, string id, ModConflict c)

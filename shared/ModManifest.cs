@@ -548,10 +548,71 @@ namespace BurgerShopLocale
             return conflicts;
         }
 
+        /// <summary>
+        /// 算缺依赖：包声明 requires 的 id，本机一个都不满足。
+        ///
+        /// 满足有两条路 —— 有一个包的 id 就是它，或者有一个包在 provides 里给出了它。
+        /// 两条都算，因为 requires 写的是「我需要什么」，而作者可以选择用自己的包名
+        /// 或者用一个共同的能力名去表达那个需要。只认包名会让 provides 变成死字段。
+        ///
+        /// 禁用的包不满足依赖：它不会被加载，依赖也就没被满足。这和冲突检测跳过禁用
+        /// 是同一个道理 —— 只是方向相反，那边是「它不再占着」，这边是「它不再给出」。
+        ///
+        /// id 比对不区分大小写，和 FindConflicts 一致。
+        /// </summary>
+        internal static List<ModMissing> FindMissingRequires(IList<ModManifest> mods)
+        {
+            List<ModMissing> missing = new List<ModMissing>();
+            if (mods == null || mods.Count == 0) return missing;
+
+            // 收集所有启用着的包能给出的东西：包 id 本身，加上它 provides 的每一项。
+            HashSet<string> available = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            for (int i = 0; i < mods.Count; i++)
+            {
+                ModManifest m = mods[i];
+                if (!m.Enabled) continue;
+                available.Add(m.Id);
+                for (int p = 0; p < m.Provides.Count; p++) available.Add(m.Provides[p]);
+            }
+
+            for (int i = 0; i < mods.Count; i++)
+            {
+                ModManifest m = mods[i];
+                if (!m.Enabled) continue;
+                for (int r = 0; r < m.Requires.Count; r++)
+                {
+                    string need = m.Requires[r];
+                    if (string.IsNullOrEmpty(need)) continue;
+                    // 自己 require 自己不算缺 —— 那多半是模板留下的，不是真的依赖。
+                    if (string.Equals(need, m.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (!available.Contains(need)) missing.Add(new ModMissing(m.Id, need));
+                }
+            }
+            return missing;
+        }
+
         /// <summary>给人看的摘要：名字 版本（id）。</summary>
         internal string Display()
         {
             return Name + " " + Version + "（" + Id + "）";
+        }
+    }
+
+    /// <summary>一条缺依赖：某个包 requires 的 id 在本机没有任何包满足。</summary>
+    internal sealed class ModMissing
+    {
+        internal readonly string OwnerId;
+        internal readonly string MissingId;
+
+        internal ModMissing(string ownerId, string missingId)
+        {
+            OwnerId = ownerId;
+            MissingId = missingId;
+        }
+
+        public override string ToString()
+        {
+            return OwnerId + " 需要 " + MissingId;
         }
     }
 

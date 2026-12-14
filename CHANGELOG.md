@@ -11,6 +11,40 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.331
+
+**Tonic now tells you when a package is missing something it needs.**
+
+### What it was doing
+
+`requires` and `provides` have been in the manifest schema since version 1, and nothing read them. `ModManifest` carried the fields with the comment "not enforced in the first version, kept so that adding dependencies later is not a breaking change". That later is now.
+
+The symptom was quiet: a package declaring `requires: ["some.base"]` with that base absent looked exactly like a package that worked. Tonic listed it as normal, the summary said zero conflicts, and the player found out in the game — where a package that silently does nothing looks like a broken mod rather than an unmet dependency.
+
+### How a dependency counts as met
+
+Two ways. Either an enabled package has that `id`, or an enabled package lists it in `provides`. Both count, because `requires` states a need and the author may express it either as a package name or as a shared capability name. Recognising only package names would make `provides` a field nothing ever reads; recognising only capability names would make the simplest case — "I depend on that package" — require a detour.
+
+**A disabled package satisfies nothing.** It is not loaded, so what it would have provided is not provided. This is the same rule as conflict detection, pointing the other way: there the disabled package stops occupying a target, here it stops supplying a provides.
+
+### How Tonic shows it
+
+The status column says "缺依赖：<id>" and the row is Crimson. Missing-dependency rows sort **above** conflicts, because a package with an unmet dependency certainly cannot run while two conflicting packages may coexist — reading top to bottom, the player fixes the real blockers first. The summary line counts them separately: without that the player reads "3 packages, 0 conflicts" and goes looking for the problem in the game.
+
+Four groups now order the list by "can this package run": unreadable manifests, then missing dependencies, then conflicts, then normal.
+
+### What Tonic deliberately does not do
+
+It does not fetch the missing package. The tool has no download source, and guessing which repository a bare id came from is not help. It also does not block loading — Tonic is a manager, the plugin is what loads mods, and implementing "don't load when a dependency is missing" twice would eventually disagree with itself.
+
+### Verified
+
+Eight packages in a fabricated mods directory: one normal, one satisfied by package id, one satisfied through `provides`, one disabled, one missing a nonexistent id, one requiring a *disabled* package's id, and two clashing on the same target. The screenshot shows exactly the intended result: two red missing-dependency rows at the top, two orange conflict rows, one grey disabled row, and a summary reading "8 packages, 1 conflict, 0 unreadable; 2 packages missing dependencies".
+
+### Version
+
+All artifacts at 1.0.331.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.330
 
 **Syrup became a real mod devkit, and Tonic became a real mod manager.**
