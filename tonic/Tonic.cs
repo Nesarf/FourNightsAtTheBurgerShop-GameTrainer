@@ -11,11 +11,91 @@ namespace Tonic
     internal static class Program
     {
         [STAThread]
-        private static void Main()
+        private static void Main(string[] args)
         {
+            // 命令行入口：--install <目录或 zip>…        不带参数就开界面。
+            //
+            // 【为什么要有它】拖入安装走的是 OLE 拖放，脚本没法模拟它；玩家遇到「拖不进去」时
+            // 也没有第二条路。两条路共用 InstallOne，所以命令行上跑的就是界面上那同一个方法，
+            // 不存在「验证用的实现」和「真的实现」两份。
+            if (args != null && args.Length > 0)
+            {
+                Environment.ExitCode = CommandLine.Run(args);
+                return;
+            }
+
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
             Application.Run(new MainForm());
+        }
+    }
+
+    /// <summary>
+    /// 命令行入口。只做界面也能做的那一件事：把目录或 zip 装进 mods\。
+    ///
+    /// 【它一个目录都不建】和界面同一条规矩 —— 定位不到游戏就直说，不猜，也不在下载目录里造
+    /// 一个 mods\。建目录是安装程序与部署器的事。
+    ///
+    /// 【输出】从 cmd 里跑时会附加到父控制台；附加不上（比如从资源管理器双击）就只留退出码。
+    /// 这条路上绝不弹窗 —— 被脚本调用时，一个模态窗口等于卡死。
+    /// </summary>
+    internal static class CommandLine
+    {
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+        private static extern bool AttachConsole(int processId);
+
+        private const int AttachParentProcess = -1;
+
+        /// <summary>0 = 全部装上；1 = 至少一个没装上；2 = 找不到游戏，或者没有 mods\ 可写。</summary>
+        internal static int Run(string[] args)
+        {
+            AttachConsole(AttachParentProcess);
+
+            if (args.Length < 2 || !string.Equals(args[0], "--install", StringComparison.OrdinalIgnoreCase))
+            {
+                Say("用法：Tonic.exe --install <目录或 zip> [更多…]");
+                return 2;
+            }
+
+            string root = Community.GameRootFromLocation();
+            if (string.IsNullOrEmpty(root))
+            {
+                Say("没找到游戏目录。Tonic 要从 游戏目录\\tools\\ 里启动。");
+                return 2;
+            }
+
+            string mods = Community.ModsPath(root);
+            if (string.IsNullOrEmpty(mods) || !Directory.Exists(mods))
+            {
+                Say("这个游戏目录里还没有 mods\\ 文件夹 —— 建目录是安装程序或部署器的事。");
+                return 2;
+            }
+
+            int failed = 0;
+            for (int i = 1; i < args.Length; i++)
+            {
+                string error;
+                if (MainForm.InstallOne(args[i], mods, out error))
+                {
+                    Say("装好了：" + Path.GetFileName(args[i].TrimEnd(Path.DirectorySeparatorChar,
+                        Path.AltDirectorySeparatorChar)) + " -> " + mods);
+                }
+                else
+                {
+                    Say("没装上：" + args[i] + " —— " + error);
+                    failed++;
+                }
+            }
+
+            Say(failed == 0 ? "共 " + (args.Length - 1) + " 个，全部装上。" 
+                            : "共 " + (args.Length - 1) + " 个，" + failed + " 个没装上。");
+            return failed == 0 ? 0 : 1;
+        }
+
+        private static void Say(string message)
+        {
+            try { Console.Out.WriteLine(message); }
+            catch { }
         }
     }
 
@@ -725,7 +805,7 @@ namespace Tonic
                 try
                 {
                     string error;
-                    if (InstallOne(paths[i], out error)) installed++;
+                    if (InstallOne(paths[i], _modsPath, out error)) installed++;
                     else failed.Add(Path.GetFileName(paths[i]) + "：" + error);
                 }
                 catch (Exception e)
@@ -749,19 +829,23 @@ namespace Tonic
         }
 
         /// <summary>装一个东西，成功返回 true。error 是给人看的一句话。</summary>
-        private bool InstallOne(string path, out string error)
+        /// <summary>
+        /// 装一个目录或一个 zip 进 mods\。静态且显式收 modsPath：命令行那条路没有窗体，
+        /// 而这两条路必须是同一份实现。
+        /// </summary>
+        internal static bool InstallOne(string path, string modsPath, out string error)
         {
             error = null;
             if (Directory.Exists(path))
-                return InstallFromDirectory(path, out error);
+                return InstallFromDirectory(path, modsPath, out error);
             if (File.Exists(path) && string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase))
-                return InstallFromZip(path, out error);
+                return InstallFromZip(path, modsPath, out error);
 
             error = "既不是文件夹也不是 zip";
             return false;
         }
 
-        private bool InstallFromDirectory(string sourceDir, out string error)
+        internal static bool InstallFromDirectory(string sourceDir, string modsPath, out string error)
         {
             error = null;
 
@@ -773,7 +857,7 @@ namespace Tonic
                 return false;
             }
 
-            string target = Path.Combine(_modsPath, Path.GetFileName(sourceDir.TrimEnd(
+            string target = Path.Combine(modsPath, Path.GetFileName(sourceDir.TrimEnd(
                 Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)));
 
             if (Directory.Exists(target))
@@ -786,7 +870,7 @@ namespace Tonic
             return true;
         }
 
-        private bool InstallFromZip(string zipPath, out string error)
+        internal static bool InstallFromZip(string zipPath, string modsPath, out string error)
         {
             error = null;
             string name = Path.GetFileNameWithoutExtension(zipPath);
@@ -796,7 +880,7 @@ namespace Tonic
                 return false;
             }
 
-            string target = Path.Combine(_modsPath, name);
+            string target = Path.Combine(modsPath, name);
             if (Directory.Exists(target))
             {
                 error = target + " 已经有了，先自己处理掉那个再拖";
@@ -805,7 +889,7 @@ namespace Tonic
 
             // 解到 mods\ 里一个带前缀的临时目录，验过清单再改名。
             // 同一个卷内改目录名是原子的，所以玩家看到的要么什么都没有、要么是一个完整的包。
-            string staging = Path.Combine(_modsPath, ".tonic-staging-" + Guid.NewGuid().ToString("N"));
+            string staging = Path.Combine(modsPath, ".tonic-staging-" + Guid.NewGuid().ToString("N"));
             try
             {
                 Directory.CreateDirectory(staging);

@@ -11,6 +11,30 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.333
+
+**Tonic has a command-line entry, and it installs through the same method.**
+
+### Why
+
+Drop installation goes through OLE's `IDataObject`, which a script cannot simulate, and a player whose drop does not work had no second route. `Tonic.exe --install <dir or zip> [more…]` fills that gap: no window, just install.
+
+### How it stays one implementation
+
+`InstallOne`, `InstallFromDirectory` and `InstallFromZip` became static and take `modsPath` explicitly, so the drop handler and the command line call the same code. An implementation that exists only for verification eventually disagrees with the real one — the same rule that has Tonic and Syrup share `FindMissingRequires`.
+
+### The rules did not change
+
+It creates no directory: if the game cannot be located it says so, it does not guess, and it does not build a mods\ in the download folder. Exit codes: 0 = all installed; 1 = at least one failed; 2 = game not found, or the game directory has no mods\. Output attaches to the parent console (`AttachConsole`) and falls back to the exit code alone; nothing on this path shows a dialog — under a script, a modal window is a hang.
+
+### Verified
+
+A zip built from `aaa-base` in the fixture: `装好了：tonic-cli-test.zip -> …\mods`, exit code 0, and `mods\tonic-cli-test\` holds both `mod.json` and `base.sheet.txt`. Installing it again: `已经有了，先自己处理掉那个再拖`, exit code 1.
+
+### Version
+
+All six programs and the installer are at 1.0.333.0, signatures Valid.
+
 ## v1.0.332
 
 **Three ways Syrup could cost an author, fixed together.**
