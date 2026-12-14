@@ -406,7 +406,10 @@ namespace Syrup
                 "对方把 zip 拖进 Tonic 的窗口就装上了 —— 里面有 mod.json，" +
                 "所以 Tonic 认得出它是什么。" + Environment.NewLine +
                 Environment.NewLine +
-                "zip 会放在包目录旁边（mods\\ 之外），不会混进 mods\\。";
+                "zip 默认存到桌面（可以另选位置），不落进 mods\\ —— 那里只放解压开的包。" +
+                Environment.NewLine +
+                Environment.NewLine +
+                "导出前会先拿磁盘上的那份 mod.json 验一遍，有问题会先问你。";
 
             Panel bar = new Panel();
             bar.Dock = DockStyle.Top;
@@ -648,7 +651,7 @@ namespace Syrup
         }
 
         /// <summary>
-        /// 把当前包压成 zip，放在包目录旁边。
+        /// 把当前包压成 zip，默认存到桌面（不存 mods\）。
         ///
         /// 【为什么不放进 mods\】放进 mods\ 的东西会被修改器当成一个包去读，
         /// 而一个 zip 不是包 —— 它会出现在「没有被读的文件夹」里，让玩家以为自己的 mods 坏了。
@@ -662,13 +665,37 @@ namespace Syrup
                 return;
             }
 
+            // 导出也是交付：别人拿到这个 zip 会直接解压进 mods\。
+            // 所以先拿磁盘上的清单验一遍 —— 编辑器里可能还躺着没写下去的改动，那不是要导出的东西。
+            ModManifest onDisk;
+            string readError;
+            if (!ModManifest.TryLoad(_packDir, out onDisk, out readError))
+            {
+                if (!Confirm("这个包的清单读不了，导出的 zip 装上去也不会生效。仍然导出吗？" +
+                             Environment.NewLine + Environment.NewLine + readError)) return;
+            }
+            else
+            {
+                List<string> issues = DeepCheck(onDisk);
+                if (issues.Count > 0)
+                {
+                    string text = string.Join(Environment.NewLine, issues.ToArray());
+                    if (!Confirm("这个包还有 " + issues.Count + " 个问题，别人装上去可能不生效：" +
+                                 Environment.NewLine + Environment.NewLine +
+                                 FirstLines(text, 4) + Environment.NewLine + Environment.NewLine +
+                                 "仍然导出吗？")) return;
+                }
+            }
+
             string name = Path.GetFileName(_packDir);
             using (SaveFileDialog dialog = new SaveFileDialog())
             {
                 dialog.Title = "导出 " + name;
                 dialog.Filter = "zip 包|*.zip";
                 dialog.FileName = name + ".zip";
-                dialog.InitialDirectory = Path.GetDirectoryName(_packDir);
+                // 默认存桌面，不存 mods\ —— 上面那段注释说的就是这个：
+                // 一个 zip 落在 mods\ 里，Tonic 会把它归进「不是包的东西」，让玩家以为自己的 mods 坏了。
+                dialog.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.Desktop);
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
 
                 try
@@ -1037,6 +1064,16 @@ namespace Syrup
                 Say("模板已填入。把 yourname 改成你自己的，再点「验证」。", SystemColors.ControlText);
         }
 
+        /// <summary>
+        /// 问一句要不要继续。默认按钮是「取消」—— 这些提示都出现在不可逆的动作前面。
+        /// </summary>
+        private bool Confirm(string message)
+        {
+            return MessageBox.Show(this, message, "Syrup",
+                MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                MessageBoxDefaultButton.Button2) == DialogResult.OK;
+        }
+
         private void Say(string message, Color color)
         {
             _state.ForeColor = color;
@@ -1089,16 +1126,26 @@ namespace Syrup
             {
                 List<string> problems;
                 List<ModManifest> present = Community.ReadAll(_gameRoot, out problems);
-                Dictionary<string, bool> have = new Dictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
-                for (int i = 0; i < present.Count; i++) have[present[i].Id] = true;
 
-                for (int i = 0; i < m.Requires.Count; i++)
+                // 判据只有一份：Tonic 显示缺依赖、插件将来要拦加载，走的都是
+                // ModManifest.FindMissingRequires。在这里再抄一遍循环，两处迟早会分叉 ——
+                // 这里原先那份就只认包 id，不认识 provides。
+                //
+                // 正在编辑的这份清单也放进去：它可能还没写进 mods\，而作者要问的正是
+                // 「这样写下去，依赖满不满足」。
+                bool known = false;
+                for (int i = 0; i < present.Count; i++)
                 {
-                    string need = m.Requires[i];
-                    if (have.ContainsKey(need)) continue;
-                    // 正在写的这个包自己提供的东西不算缺 —— 作者可能一边写一边加。
-                    if (ProvidesItself(m, need)) continue;
-                    issues.Add("requires 里写着的包不在 mods\\ 里：" + need);
+                    if (string.Equals(present[i].Id, m.Id, StringComparison.OrdinalIgnoreCase)) { known = true; break; }
+                }
+                if (!known) present.Add(m);
+
+                List<ModMissing> missing = ModManifest.FindMissingRequires(present);
+                for (int i = 0; i < missing.Count; i++)
+                {
+                    if (!string.Equals(missing[i].OwnerId, m.Id, StringComparison.OrdinalIgnoreCase)) continue;
+                    issues.Add("requires 里写着的包不在 mods\\ 里，也没有哪个启用着的包在 provides 里写出它：" +
+                               missing[i].MissingId);
                 }
             }
 
@@ -1136,16 +1183,6 @@ namespace Syrup
             }
 
             return issues;
-        }
-
-        /// <summary>这个包自己 provides 的东西，不该被算成「缺依赖」。</summary>
-        private static bool ProvidesItself(ModManifest m, string id)
-        {
-            for (int i = 0; i < m.Provides.Count; i++)
-            {
-                if (string.Equals(m.Provides[i], id, StringComparison.OrdinalIgnoreCase)) return true;
-            }
-            return string.Equals(m.Id, id, StringComparison.OrdinalIgnoreCase);
         }
 
         private void WriteIt()

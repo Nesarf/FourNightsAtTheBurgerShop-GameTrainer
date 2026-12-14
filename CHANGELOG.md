@@ -11,6 +11,30 @@ the `#N` after an entry is its number in that file.
 
 ---
 
+## v1.0.332
+
+**Three ways Syrup could cost an author, fixed together.**
+
+### The dependency rule existed twice
+
+v1.0.331 taught Tonic to report missing dependencies, judged by one rule: a `requires` entry is met by an **enabled** package's `id` or by its `provides`. Syrup's validate tab carried its own hand-written loop that recognised package ids only — on the same fixture, Tonic called `ccc-parcel` fine (its `base-api` comes from `aaa-base`'s `provides`) while Syrup would report it as missing a dependency.
+
+Two implementations eventually disagree, and these already had. Syrup now calls `ModManifest.FindMissingRequires`, the same line of code Tonic uses. One consequence follows from that: a disabled package no longer satisfies a dependency, which is the rule Tonic already had.
+
+### Export used to land in mods\
+
+`ExportZip` opened its save dialog at the parent of `_packDir`, which is `mods\` — while the comment above the same method explains why not: a zip sitting there gets read as a package. Tonic files it under "things that are not packs", and the player reads that as their mods being broken.
+
+The default is now the desktop, and the export tab's explanation says so. Where it goes is still the author's choice.
+
+### Export used to validate nothing
+
+"Validate before writing into the game directory" is this program's promise, and exporting is delivery too — whoever receives the zip unzips it straight into mods\. Export now reads the `mod.json` **on disk** first (edits still sitting in the editor are not in the zip, so they are not what gets checked), and asks before going ahead when the manifest does not read or the package still has problems. The default button on that prompt is Cancel.
+
+### Version
+
+All six programs and the installer are at 1.0.332.0, signatures Valid, subject `O=S.M.Y.T., CN=S.M.Y.T. External Communications Sub-Committee`.
+
 ## v1.0.331
 
 **Tonic now tells you when a package is missing something it needs.**
